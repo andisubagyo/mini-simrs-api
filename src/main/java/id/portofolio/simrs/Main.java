@@ -7,6 +7,7 @@ import id.portofolio.simrs.service.Database;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import org.glassfish.grizzly.http.server.CLStaticHttpHandler;
 import org.glassfish.grizzly.http.server.HttpServer;
 import org.glassfish.jersey.grizzly2.httpserver.GrizzlyHttpServerFactory;
 
@@ -17,6 +18,9 @@ public class Main {
         URI base = URI.create("http://0.0.0.0:" + port + "/api/");
         HttpServer server = GrizzlyHttpServerFactory.createHttpServer(base, new AppConfig(db, apiKey), false);
         server.getListeners().forEach(l -> l.registerAddOn(new AbaikanUpgradeH2c()));
+        // Halaman demo (src/main/resources/web) di "/", API tetap di "/api".
+        server.getServerConfiguration().addHttpHandler(
+                new CLStaticHttpHandler(Main.class.getClassLoader(), "web/"), "/");
         try {
             server.start();
         } catch (IOException e) {
@@ -40,8 +44,9 @@ public class Main {
         System.out.println("""
                 ==============================================
                  Mini SIMRS REST API berjalan
-                 Base URL : http://localhost:%d/api
-                 API Key  : kirim header X-Api-Key: %s
+                 Demo web : http://localhost:%1$d/
+                 Base URL : http://localhost:%1$d/api
+                 API Key  : kirim header X-Api-Key: %2$s
                  Tekan Ctrl+C untuk berhenti
                 ==============================================""".formatted(port, apiKey));
         Thread.currentThread().join();

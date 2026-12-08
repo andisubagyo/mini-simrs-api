@@ -37,8 +37,8 @@ Dibangun dengan teknologi **Java EE / Jakarta EE**:
 Kebutuhan: **JDK 17+** dan **Maven 3.8+**.
 
 ```bash
-mvn test            # jalankan 14 skenario pengujian
-mvn exec:java       # jalankan server di http://localhost:8080/api
+mvn test            # jalankan 15 skenario pengujian
+mvn exec:java       # jalankan server di http://localhost:8080
 ```
 
 Atau buat file JAR mandiri:
@@ -47,6 +47,11 @@ Atau buat file JAR mandiri:
 mvn package
 java -jar target/mini-simrs-api.jar
 ```
+
+### Demo
+
+- **Halaman web**: buka http://localhost:8080/ untuk mendaftarkan pasien, mengambil nomor antrean, dan mengelola papan antrean. Tombol *Isi data contoh* mengisi form otomatis.
+- **Skrip PowerShell** (server harus menyala): `powershell -ExecutionPolicy Bypass -File .\demo.ps1`
 
 ### Konfigurasi (environment variable)
 
@@ -135,7 +140,8 @@ src/main/java/id/portofolio/simrs/
 ├── dto/                      # request/response + validasi
 ├── service/                  # logika bisnis & transaksi database
 └── resource/                 # endpoint REST
-src/test/java/.../ApiIntegrationTest.java   # 14 skenario uji end-to-end
+src/main/resources/web/index.html           # halaman demo (HTML + JavaScript)
+src/test/java/.../ApiIntegrationTest.java   # 15 skenario uji end-to-end
 ```
 
 ## Pengembangan berikutnya

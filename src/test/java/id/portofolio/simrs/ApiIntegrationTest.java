@@ -169,4 +169,13 @@ class ApiIntegrationTest {
     void endpointTidakAda() throws Exception {
         assertEquals(404, kirim("GET", "/pasien/RM-999999", null).status());
     }
+
+    @Test @Order(15)
+    void halamanDemoBisaDibukaTanpaKey() throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + PORT + "/")).build();
+        HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, r.statusCode());
+        assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
+        assertTrue(r.body().contains("Papan Antrean"));
+    }
 }

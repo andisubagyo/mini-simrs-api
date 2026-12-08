@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini SIMRS - Antrean Poli</title>
+<style>
+  :root { --bg:#f3f6f6; --panel:#fff; --teks:#14292b; --redup:#5b7174; --garis:#d8e2e3; --utama:#0b6e69; --bahaya:#a8321f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--teks); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  header { background:var(--utama); color:#fff; padding:16px 24px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:20px; }
+  header small { display:block; opacity:.85; }
+  header label { display:flex; gap:8px; align-items:center; font-size:13px; }
+  header input { width:160px; }
+  main { display:grid; grid-template-columns:340px minmax(0,1fr); gap:20px; padding:20px 24px; max-width:1280px; margin:auto; }
+  section { background:var(--panel); border:1px solid var(--garis); border-radius:10px; padding:18px; margin-bottom:20px; }
+  h2 { margin:0 0 12px; font-size:16px; }
+  label.f { display:block; margin-bottom:10px; font-size:13px; color:var(--redup); }
+  label.f input, label.f select { display:block; width:100%; margin-top:3px; }
+  input, select, button { font:inherit; padding:7px 10px; border:1px solid var(--garis); border-radius:6px; background:#fff; color:var(--teks); }
+  button { cursor:pointer; }
+  button.utama { background:var(--utama); border-color:var(--utama); color:#fff; font-weight:600; }
+  button.bahaya { color:var(--bahaya); }
+  :focus-visible { outline:3px solid #f0a92e; outline-offset:1px; }
+  .baris { display:flex; gap:8px; flex-wrap:wrap; }
+  #ringkasan { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-bottom:20px; }
+  .kartu { background:var(--panel); border:1px solid var(--garis); border-radius:10px; padding:12px; font-size:13px; color:var(--redup); }
+  .kartu b { display:block; font-size:26px; color:var(--utama); font-variant-numeric:tabular-nums; }
+  .kartu strong { color:var(--teks); }
+  .gulir { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--garis); vertical-align:middle; }
+  th { font-size:12px; color:var(--redup); font-weight:600; }
+  td button { padding:4px 10px; font-size:13px; }
+  .status { font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; background:#e8eeee; white-space:nowrap; }
+  .DIPANGGIL { background:#fdeac2; } .DILAYANI { background:#cfe3fb; } .SELESAI { background:#cdeed6; } .BATAL { background:#f6d5cf; }
+  #pesan { position:fixed; right:20px; bottom:20px; max-width:420px; padding:12px 16px; border-radius:8px; background:var(--utama); color:#fff; }
+  #pesan.gagal { background:var(--bahaya); }
+  @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); padding:14px; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Mini SIMRS</h1>
+    <small>Pendaftaran pasien dan antrean poli rawat jalan (data contoh)</small>
+  </div>
+  <label>API Key <input id="apiKey" value="rahasia-dev"></label>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>1. Daftar Pasien Baru</h2>
+      <form id="formPasien" novalidate>
+        <label class="f">NIK (16 digit) <input name="nik" inputmode="numeric"></label>
+        <label class="f">No. BPJS (13 digit, wajib untuk JKN) <input name="noBpjs" inputmode="numeric"></label>
+        <label class="f">Nama <input name="nama"></label>
+        <label class="f">Jenis kelamin <select name="jenisKelamin"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
+        <label class="f">Tanggal lahir <input name="tanggalLahir" type="date"></label>
+        <label class="f">Alamat <input name="alamat"></label>
+        <label class="f">No. HP <input name="noHp" inputmode="tel"></label>
+        <div class="baris">
+          <button class="utama">Simpan pasien</button>
+          <button type="button" id="isiContoh">Isi data contoh</button>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <h2>2. Ambil Nomor Antrean</h2>
+      <form id="formAntrean">
+        <label class="f">Pasien <select name="noRm" required></select></label>
+        <label class="f">Poli <select name="kodePoli" required></select></label>
+        <label class="f">Jenis pasien <select name="jenisPasien"><option>JKN</option><option>UMUM</option></select></label>
+        <button class="utama">Ambil antrean</button>
+      </form>
+    </section>
+  </div>
+
+  <div>
+    <div id="ringkasan" aria-label="Ringkasan per poli"></div>
+    <section>
+      <h2>Papan Antrean Hari Ini</h2>
+      <div class="gulir">
+        <table>
+          <thead><tr><th>Nomor</th><th>Pasien</th><th>Poli</th><th>Jenis</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody id="papan"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="pesan" role="status" hidden></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const formPasien = $('formPasien'), formAntrean = $('formAntrean');
+  // Aksi yang boleh untuk tiap status; server tetap memvalidasi ulang.
+  const AKSI = {
+    MENUNGGU:  [['DIPANGGIL', 'Panggil'], ['BATAL', 'Batal']],
+    DIPANGGIL: [['DILAYANI', 'Layani'], ['MENUNGGU', 'Lewati'], ['BATAL', 'Batal']],
+    DILAYANI:  [['SELESAI', 'Selesai']]
+  };
+
+  function hariIni() {
+    const d = new Date();
+    return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  async function api(path, method = 'GET', body) {
+    const r = await fetch('api' + path, {
+      method,
+      headers: { 'X-Api-Key': $('apiKey').value, 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.metadata.message);
+    return data.response;
+  }
+
+  let timer;
+  function pesan(teks, gagal) {
+    const p = $('pesan');
+    p.textContent = teks;
+    p.className = gagal ? 'gagal' : '';
+    p.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => p.hidden = true, 5000);
+  }
+
+  // Semua teks dari server dimasukkan lewat textContent, bukan innerHTML (aman dari XSS).
+  function el(tag, teks, kelas) {
+    const e = document.createElement(tag);
+    if (teks != null) e.textContent = teks;
+    if (kelas) e.className = kelas;
+    return e;
+  }
+
+  async function muatPapan() {
+    const t = hariIni();
+    const [antrean, ringkasan] = await Promise.all([api('/antrean?tanggal=' + t), api('/antrean/ringkasan?tanggal=' + t)]);
+
+    $('ringkasan').replaceChildren(...ringkasan.map(r => {
+      const k = el('div', null, 'kartu');
+      k.append(el('strong', r.namaPoli), el('b', r.antreanTerakhirDipanggil || '-'),
+        el('div', `Menunggu ${r.menunggu} · Selesai ${r.selesai}`), el('div', `Sisa kuota ${r.sisaKuota}/${r.kuota}`));
+      return k;
+    }));
+
+    $('papan').replaceChildren(...antrean.map(a => {
+      const tr = el('tr'), status = el('td'), aksi = el('td'), tombol = el('div', null, 'baris');
+      status.append(el('span', a.status, 'status ' + a.status));
+      for (const [tujuan, label] of AKSI[a.status] || []) {
+        const b = el('button', label, tujuan === 'BATAL' ? 'bahaya' : '');
+        b.onclick = () => jalankan(async () => {
+          await api(`/antrean/${a.kodeBooking}/status`, 'PATCH', { status: tujuan });
+          pesan(`${a.nomorAntrean}: ${tujuan}`);
+        });
+        tombol.append(b);
+      }
+      aksi.append(tombol);
+      tr.append(el('td', a.nomorAntrean), el('td', a.pasien.nama), el('td', a.poli.nama), el('td', a.jenisPasien), status, aksi);
+      return tr;
+    }));
+    if (!antrean.length) {
+      const td = el('td', 'Belum ada antrean. Daftarkan pasien, lalu ambil nomor.');
+      td.colSpan = 6;
+      const tr = el('tr');
+      tr.append(td);
+      $('papan').append(tr);
+    }
+  }
+
+  async function muatPilihan(pilihNoRm) {
+    const [pasien, poli] = await Promise.all([api('/pasien?ukuran=100'), api('/poli')]);
+    const sel = formAntrean.noRm, selPoli = formAntrean.kodePoli, poliTerpilih = selPoli.value;
+    sel.replaceChildren(...pasien.map(p => new Option(`${p.noRm} - ${p.nama}`, p.noRm)));
+    if (pilihNoRm) sel.value = pilihNoRm;
+    selPoli.replaceChildren(...poli.map(p => new Option(p.nama, p.kode)));
+    if (poliTerpilih) selPoli.value = poliTerpilih;
+  }
+
+  async function jalankan(kerja) {
+    try {
+      await kerja();
+      await muatPapan();
+    } catch (e) {
+      pesan(e.message, true);
+    }
+  }
+
+  formPasien.onsubmit = e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(formPasien));
+    for (const k in data) data[k] = data[k].trim() || null;
+    jalankan(async () => {
+      const p = await api('/pasien', 'POST', data);
+      formPasien.reset();
+      await muatPilihan(p.noRm);
+      pesan(`Pasien tersimpan: ${p.noRm}`);
+    });
+  };
+
+  formAntrean.onsubmit = e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(formAntrean));
+    jalankan(async () => {
+      const a = await api('/antrean', 'POST', { ...data, tanggal: hariIni() });
+      pesan(`Nomor antrean ${a.nomorAntrean}, kode booking ${a.kodeBooking}`);
+    });
+  };
+
+  $('isiContoh').onclick = () => {
+    const nama = ['Budi Santoso', 'Siti Aminah', 'Agus Wijaya', 'Dewi Lestari', 'Rina Wulandari'];
+    const i = Math.floor(Math.random() * nama.length);
+    const acak = n => String(Math.floor(Math.random() * 10 ** n)).padStart(n, '0');
+    const isi = {
+      nik: '350901' + acak(10), noBpjs: '000' + acak(10), nama: nama[i], jenisKelamin: i === 0 || i === 2 ? 'L' : 'P',
+      tanggalLahir: '1990-05-17', alamat: 'Jember', noHp: '0812' + acak(8)
+    };
+    for (const k in isi) formPasien.elements[k].value = isi[k];
+  };
+
+  const muatSemua = () => jalankan(() => muatPilihan(formAntrean.noRm.value));
+  $('apiKey').onchange = muatSemua;
+  muatSemua();
+  // Segarkan berkala agar perubahan dari klien lain ikut tampil.
+  setInterval(() => muatPapan().catch(() => {}), 5000);
+</script>
+</body>
+</html>
