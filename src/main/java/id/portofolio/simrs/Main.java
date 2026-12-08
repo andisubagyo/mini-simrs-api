@@ -34,6 +34,10 @@ public class Main {
         // Halaman demo (src/main/resources/web) di "/", API tetap di "/api".
         server.getServerConfiguration().addHttpHandler(
                 new CLStaticHttpHandler(Main.class.getClassLoader(), "web/"), "/");
+        // Aset Swagger UI dari webjar, disajikan lokal agar demo berjalan tanpa internet.
+        server.getServerConfiguration().addHttpHandler(
+                new CLStaticHttpHandler(Main.class.getClassLoader(), "META-INF/resources/webjars/"),
+                "/webjars");
         try {
             server.start();
         } catch (IOException e) {

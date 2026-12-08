@@ -13,9 +13,11 @@
   header small { display:block; opacity:.85; }
   header label { display:flex; gap:8px; align-items:center; font-size:13px; }
   header input { width:160px; }
+  header a { color:#cdeed6; font-size:13px; }
   main { display:grid; grid-template-columns:340px minmax(0,1fr); gap:20px; padding:20px 24px; max-width:1280px; margin:auto; }
   section { background:var(--panel); border:1px solid var(--garis); border-radius:10px; padding:18px; margin-bottom:20px; }
   h2 { margin:0 0 12px; font-size:16px; }
+  h3 { margin:16px 0 8px; font-size:14px; color:var(--redup); }
   label.f { display:block; margin-bottom:10px; font-size:13px; color:var(--redup); }
   label.f input, label.f select { display:block; width:100%; margin-top:3px; }
   input, select, button { font:inherit; padding:7px 10px; border:1px solid var(--garis); border-radius:6px; background:#fff; color:var(--teks); }
@@ -35,8 +37,28 @@
   td button { padding:4px 10px; font-size:13px; }
   .status { font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; background:#e8eeee; white-space:nowrap; }
   .DIPANGGIL { background:#fdeac2; } .DILAYANI { background:#cfe3fb; } .SELESAI { background:#cdeed6; } .BATAL { background:#f6d5cf; }
-  #pesan { position:fixed; right:20px; bottom:20px; max-width:420px; padding:12px 16px; border-radius:8px; background:var(--utama); color:#fff; }
+  .LUNAS { background:#cdeed6; } .BELUM_DIBAYAR { background:#fdeac2; }
+  #pesan { position:fixed; right:20px; bottom:20px; max-width:420px; padding:12px 16px; border-radius:8px; background:var(--utama); color:#fff; z-index:10; }
   #pesan.gagal { background:var(--bahaya); }
+  .kosong { color:var(--redup); font-size:13px; }
+  /* Dialog detail antrean */
+  dialog { width:min(720px, calc(100vw - 32px)); border:1px solid var(--garis); border-radius:12px; padding:0; background:var(--panel); color:var(--teks); }
+  dialog::backdrop { background:rgba(20,41,43,.45); }
+  .kepala-dialog { display:flex; gap:12px; align-items:flex-start; justify-content:space-between; padding:16px 18px 0; }
+  .kepala-dialog h2 { margin:0 0 2px; font-size:17px; }
+  .kepala-dialog p { margin:0; color:var(--redup); font-size:13px; }
+  .tutup { border:none; background:none; font-size:22px; line-height:1; padding:0 4px; color:var(--redup); }
+  .tab { display:flex; gap:4px; padding:14px 18px 0; border-bottom:1px solid var(--garis); flex-wrap:wrap; }
+  .tab button { border:none; border-bottom:3px solid transparent; border-radius:0; background:none; padding:7px 10px; color:var(--redup); }
+  .tab button[aria-selected="true"] { border-bottom-color:var(--utama); color:var(--utama); font-weight:600; }
+  .isi-dialog { padding:14px 18px 18px; max-height:60vh; overflow:auto; }
+  .isi-dialog .baris { margin-top:8px; }
+  .isi-dialog input, .isi-dialog select { width:100%; margin-top:3px; }
+  form.ringkas { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px; align-items:end; }
+  form.ringkas label { font-size:13px; color:var(--redup); }
+  form.ringkas button { align-self:end; }
+  pre { background:#f6f9f9; border:1px solid var(--garis); border-radius:8px; padding:12px; overflow:auto; font-size:12.5px; max-height:46vh; }
+  .total { font-weight:700; font-variant-numeric:tabular-nums; }
   @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); padding:14px; } }
 </style>
 </head>
@@ -44,7 +66,7 @@
 <header>
   <div>
     <h1>Mini SIMRS</h1>
-    <small>Pendaftaran pasien, jadwal dokter, dan kunjungan poli rawat jalan</small>
+    <small>Pendaftaran pasien, jadwal dokter, dan kunjungan poli rawat jalan · <a href="docs/">Dokumentasi API</a></small>
   </div>
   <form id="formLogin" class="baris">
     <input id="username" placeholder="Username" value="pendaftaran" autocomplete="username">
@@ -56,7 +78,7 @@
 
 <main>
   <div>
-    <section>
+    <section id="seksiPasien">
       <h2>1. Daftar Pasien Baru</h2>
       <form id="formPasien" novalidate>
         <label class="f">NIK (16 digit) <input name="nik" inputmode="numeric"></label>
@@ -73,7 +95,7 @@
       </form>
     </section>
 
-    <section>
+    <section id="seksiAntrean">
       <h2>2. Ambil Nomor Antrean</h2>
       <form id="formAntrean">
         <label class="f">Pasien <select name="noRm" required></select></label>
@@ -82,6 +104,20 @@
         <label class="f">Jenis pasien <select name="jenisPasien"><option>JKN</option><option>UMUM</option></select></label>
         <button class="utama">Ambil antrean</button>
       </form>
+    </section>
+
+    <section id="seksiRiwayat">
+      <h2>3. Riwayat Pasien</h2>
+      <div class="baris" style="align-items:flex-end">
+        <label class="f" style="flex:1;margin:0">Pasien <select id="riwayatPasien"></select></label>
+        <button id="muatRiwayat">Tampilkan</button>
+      </div>
+      <div class="gulir" style="margin-top:12px">
+        <table>
+          <thead><tr><th>Tanggal</th><th>Poli</th><th>Dokter</th><th>Diagnosis</th><th>Status</th><th>Resep</th></tr></thead>
+          <tbody id="riwayat"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
@@ -98,12 +134,35 @@
     </section>
   </div>
 </main>
+
+<dialog id="detail" aria-labelledby="judulDetail">
+  <div class="kepala-dialog">
+    <div>
+      <h2 id="judulDetail">Detail Antrean</h2>
+      <p id="subDetail"></p>
+    </div>
+    <button class="tutup" id="tutupDetail" aria-label="Tutup">×</button>
+  </div>
+  <div class="tab" role="tablist" id="tabDetail">
+    <button role="tab" data-tab="klinis">Klinis</button>
+    <button role="tab" data-tab="resep">Resep</button>
+    <button role="tab" data-tab="tagihan">Tagihan</button>
+    <button role="tab" data-tab="fhir">FHIR</button>
+  </div>
+  <div class="isi-dialog" id="isiDetail"></div>
+</dialog>
+
 <div id="pesan" role="status" hidden></div>
 
 <script>
   const $ = id => document.getElementById(id);
   const formPasien = $('formPasien'), formAntrean = $('formAntrean'), formLogin = $('formLogin');
   let token = sessionStorage.getItem('simrs-token') || '';
+  let peran = sessionStorage.getItem('simrs-peran') || '';
+  let sesiDokter = [];
+  let detail = null; // antrean yang sedang dibuka di dialog
+  let tabAktif = 'klinis';
+
   // Aksi yang boleh untuk tiap status; server tetap memvalidasi ulang.
   const AKSI = {
     MENUNGGU:  [['DIPANGGIL', 'Panggil'], ['BATAL', 'Batal']],
@@ -111,12 +170,32 @@
     DILAYANI:  [['SELESAI', 'Selesai']]
   };
 
-  function hariIni() {
+  // Hak akses UI mengikuti @BolehDiaksesOleh di server. Server tetap penjaga utama.
+  // Dibuat sebagai fungsi agar selalu memakai peran terbaru setelah login/logout.
+  const KLINIS = ['ADMIN', 'DOKTER', 'PERAWAT'];
+  const ADMINISTRASI = ['ADMIN', 'PENDAFTARAN'];
+  const boleh = (...daftar) => daftar.includes(peran);
+  const petaBoleh = () => ({
+    ubahStatus: boleh('ADMIN', 'PENDAFTARAN', 'DOKTER', 'PERAWAT'),
+    tambahResep: boleh(...KLINIS),
+    tutupKunjungan: boleh(...KLINIS),
+    klinisLihat: boleh('ADMIN', 'DOKTER', 'PERAWAT', 'PENDAFTARAN'),
+    riwayat: boleh(...KLINIS),
+    lihatTagihan: boleh('ADMIN', 'PENDAFTARAN', 'MANAJEMEN'),
+    ubahTagihan: boleh(...ADMINISTRASI),
+    lihatFhir: boleh('ADMIN', 'PENDAFTARAN', 'DOKTER', 'PERAWAT'),
+    tambahPasien: boleh(...ADMINISTRASI),
+    ambilAntrean: boleh(...ADMINISTRASI),
+    daftarPasien: boleh('ADMIN', 'PENDAFTARAN', 'DOKTER', 'PERAWAT', 'MANAJEMEN')
+  });
+  let PETA_BOLEH = petaBoleh();
+
+  function isoHariIni() {
     const d = new Date();
     return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   }
 
-  async function api(path, method = 'GET', body) {
+  async function api(path, method = 'GET', body, tipe = 'application/json') {
     const r = await fetch('api' + path, {
       method,
       headers: {
@@ -127,10 +206,25 @@
       },
       body: body && JSON.stringify(body)
     });
-    const data = await r.json();
-    if (r.status === 401) { token = ''; sessionStorage.removeItem('simrs-token'); tampilSiapa(); }
-    if (!r.ok) throw new Error(data.metadata.message);
-    return data.response;
+    let data;
+    if ((r.headers.get('Content-Type') || '').includes('fhir')) {
+      data = await r.json(); // FHIR tidak memakai amplop metadata
+    } else {
+      data = await r.json();
+      if (r.status === 401) { lupakanSesi(); }
+      if (!r.ok) throw new Error(data.metadata.message);
+      return data.response;
+    }
+    if (!r.ok) throw new Error(data.issue?.[0]?.diagnostics || 'Permintaan FHIR gagal');
+    return data;
+  }
+
+  function lupakanSesi() {
+    token = ''; peran = '';
+    sessionStorage.removeItem('simrs-token');
+    sessionStorage.removeItem('simrs-peran');
+    tampilSiapa();
+    terapkanPeran();
   }
 
   function tampilSiapa() {
@@ -155,8 +249,32 @@
     return e;
   }
 
+  function barisKosong(tbody, jumlahKolom, teks) {
+    const td = el('td', teks, 'kosong');
+    td.colSpan = jumlahKolom;
+    const tr = el('tr');
+    tr.append(td);
+    tbody.append(tr);
+  }
+
+  function rupiah(n) {
+    return 'Rp' + Number(n || 0).toLocaleString('id-ID');
+  }
+
+  /** Terapkan visibilitas form sesuai peran agar UI tidak menawarkan aksi yang pasti ditolak. */
+  function terapkanPeran() {
+    PETA_BOLEH = petaBoleh();
+    $('seksiPasien').hidden = !token || !PETA_BOLEH.tambahPasien;
+    $('seksiAntrean').hidden = !token || !PETA_BOLEH.ambilAntrean;
+    $('seksiRiwayat').hidden = !token || !PETA_BOLEH.riwayat;
+    if (token) {
+      $('siapa').textContent = '🔓 ' + (sessionStorage.getItem('simrs-nama') || 'Masuk')
+        + ' (' + peran + ')';
+    }
+  }
+
   async function muatPapan() {
-    const t = hariIni();
+    const t = isoHariIni();
     const [antrean, ringkasan] = await Promise.all([api('/antrean?tanggal=' + t), api('/antrean/ringkasan?tanggal=' + t)]);
 
     $('ringkasan').replaceChildren(...ringkasan.map(r => {
@@ -166,53 +284,42 @@
       return k;
     }));
 
-    $('papan').replaceChildren(...antrean.map(a => {
+    $('papan').replaceChildren();
+    for (const a of antrean) {
       const tr = el('tr'), status = el('td'), aksi = el('td'), tombol = el('div', null, 'baris');
       status.append(el('span', a.status, 'status ' + a.status));
-      for (const [tujuan, label] of AKSI[a.status] || []) {
-        const b = el('button', label, tujuan === 'BATAL' ? 'bahaya' : '');
-        b.onclick = () => jalankan(async () => {
-          await api(`/antrean/${a.kodeBooking}/status`, 'PATCH', { status: tujuan });
-          pesan(`${a.nomorAntrean}: ${tujuan}`);
-        });
-        tombol.append(b);
+      if (PETA_BOLEH.ubahStatus) {
+        for (const [tujuan, label] of AKSI[a.status] || []) {
+          const b = el('button', label, tujuan === 'BATAL' ? 'bahaya' : '');
+          b.onclick = () => jalankan(async () => {
+            await api(`/antrean/${a.kodeBooking}/status`, 'PATCH', { status: tujuan });
+            pesan(`${a.nomorAntrean}: ${tujuan}`);
+          });
+          tombol.append(b);
+        }
       }
-      // Selesai bisa juga lewat catatan klinis (kunjungan).
-      if (a.status === 'DILAYANI') {
-        const b = el('button', 'Catatan klinis');
-        b.onclick = () => tanyaDiagnosis(a);
-        tombol.append(b);
-      }
+      const bDetail = el('button', 'Detail');
+      bDetail.onclick = () => bukaDetail(a);
+      tombol.append(bDetail);
       aksi.append(tombol);
       const dokter = a.dokter ? a.dokter.nama : '-';
       tr.append(el('td', a.nomorAntrean), el('td', a.pasien.nama), el('td', a.poli.nama),
         el('td', dokter), status, aksi);
-      return tr;
-    }));
-    if (!antrean.length) {
-      const td = el('td', 'Belum ada antrean. Daftarkan pasien, lalu ambil nomor.');
-      td.colSpan = 6;
-      const tr = el('tr');
-      tr.append(td);
       $('papan').append(tr);
+    }
+    if (!antrean.length) {
+      barisKosong($('papan'), 6, 'Belum ada antrean. Daftarkan pasien, lalu ambil nomor.');
     }
   }
 
-  async function tanyaDiagnosis(a) {
-    const keluhan = prompt('Keluhan utama:') || '';
-    const diagnosis = prompt('Kode ICD-10 (mis. A91 / J06.9):') || '';
-    if (!diagnosis) return;
-    jalankan(async () => {
-      await api(`/antrean/${a.kodeBooking}/kunjungan`, 'PATCH', { keluhan, diagnosis });
-      pesan(`${a.nomorAntrean}: kunjungan selesai (${diagnosis})`);
-    });
-  }
-
-  /** Isi pilihan pasien, poli, dan sesi dokter yang praktik hari ini. */
+  /**
+   * Isi pilihan pasien, poli, dan sesi dokter yang praktik hari ini.
+   * Daftar pasien hanya diminta oleh peran yang boleh melihatnya (riwayat).
+   */
   async function muatPilihan(pilihNoRm) {
-    const [pasien, poli, jadwal] = await Promise.all([
-      api('/pasien?ukuran=100'), api('/poli'), api('/jadwal?tanggal=' + hariIni())
-    ]);
+    const permintaan = [api('/poli'), api('/jadwal?tanggal=' + isoHariIni())];
+    if (PETA_BOLEH.daftarPasien) permintaan.push(api('/pasien?ukuran=100'));
+    const [poli, jadwal, pasien = []] = await Promise.all(permintaan);
     const sel = formAntrean.noRm, selPoli = formAntrean.kodePoli, selJadwal = formAntrean.jadwalId;
     const poliTerpilih = selPoli.value, jadwalTerpilih = selJadwal.value;
 
@@ -220,6 +327,12 @@
     if (pilihNoRm) sel.value = pilihNoRm;
     selPoli.replaceChildren(...poli.map(p => new Option(p.nama, p.kode)));
     if (poliTerpilih) selPoli.value = poliTerpilih;
+
+    // Daftar riwayat memakai pasien yang sama.
+    const riwayatSel = $('riwayatPasien');
+    const riwayatTerpilih = riwayatSel.value;
+    riwayatSel.replaceChildren(...pasien.map(p => new Option(`${p.noRm} - ${p.nama}`, p.noRm)));
+    if (riwayatTerpilih) riwayatSel.value = riwayatTerpilih;
 
     sesiDokter = jadwal;
     isiSesi();
@@ -244,6 +357,298 @@
     }
   }
 
+  /* ---------- Riwayat pasien ---------- */
+
+  async function muatRiwayat() {
+    const noRm = $('riwayatPasien').value;
+    const tbody = $('riwayat');
+    tbody.replaceChildren();
+    if (!noRm) { barisKosong(tbody, 6, 'Belum ada pasien. Riwayat muncul setelah ada pasien terdaftar.'); return; }
+    const kunjungan = await api(`/pasien/${noRm}/kunjungan`);
+    for (const k of kunjungan) {
+      const tr = el('tr');
+      const resep = (k.resep || []).map(r => `${r.obat} ${r.dosis} ×${r.jumlah}`).join(', ') || '-';
+      tr.append(
+        el('td', (k.mulai || '').slice(0, 16).replace('T', ' ')),
+        el('td', k.poli ? k.poli.nama : '-'),
+        el('td', k.dokter ? k.dokter.nama : '-'),
+        el('td', k.diagnosis || '-'),
+        el('td', k.status),
+        el('td', resep));
+      tbody.append(tr);
+    }
+    if (!kunjungan.length) barisKosong(tbody, 6, 'Pasien ini belum punya kunjungan.');
+  }
+
+  /* ---------- Dialog detail ---------- */
+
+  function bukaDetail(a) {
+    detail = a;
+    tabAktif = 'klinis';
+    // Sembunyikan tab yang tidak boleh dibuka peran ini.
+    for (const b of $('tabDetail').children) {
+      const izin = {
+        klinis: PETA_BOLEH.tutupKunjungan || PETA_BOLEH.klinisLihat,
+        resep: PETA_BOLEH.tambahResep,
+        tagihan: PETA_BOLEH.lihatTagihan,
+        fhir: PETA_BOLEH.lihatFhir
+      }[b.dataset.tab];
+      b.hidden = !izin;
+      // Atribut hidden bisa dikalahkan display:flex pada .tab, jadi pakai display langsung.
+      b.style.display = izin ? '' : 'none';
+    }
+    const tabPertama = [...$('tabDetail').children].find(b => !b.hidden);
+    if (tabPertama) tabAktif = tabPertama.dataset.tab;
+    $('judulDetail').textContent = `Detail ${a.nomorAntrean}`;
+    $('subDetail').textContent = `${a.pasien.nama} · ${a.poli.nama}`
+      + (a.dokter ? ` · ${a.dokter.nama}` : '') + ` · ${a.status}`;
+    for (const b of $('tabDetail').children) b.setAttribute('aria-selected', String(b.dataset.tab === tabAktif));
+    $('detail').showModal();
+    muatTab();
+  }
+
+  $('tabDetail').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    tabAktif = b.dataset.tab;
+    for (const x of $('tabDetail').children) x.setAttribute('aria-selected', String(x === b));
+    muatTab();
+  });
+
+  $('tutupDetail').onclick = () => $('detail').close();
+
+  async function muatTab() {
+    if (!detail) return;
+    const isi = $('isiDetail');
+    isi.replaceChildren(el('p', 'Memuat…', 'kosong'));
+    try {
+      if (tabAktif === 'klinis') await tabKlinis(isi);
+      else if (tabAktif === 'resep') await tabResep(isi);
+      else if (tabAktif === 'tagihan') await tabTagihan(isi);
+      else await tabFhir(isi);
+    } catch (e) {
+      isi.replaceChildren(el('p', e.message, 'kosong'));
+    }
+  }
+
+  async function ambilKunjungan() {
+    try {
+      return await api(`/antrean/${detail.kodeBooking}/kunjungan`);
+    } catch (e) {
+      if (/belum memiliki kunjungan/i.test(e.message)) return null;
+      throw e;
+    }
+  }
+
+  async function tabKlinis(isi) {
+    const k = await ambilKunjungan();
+    const kotak = el('div');
+    if (!k) {
+      kotak.append(el('p', 'Kunjungan belum dibuka. Kunjungan terbuka otomatis saat pasien berstatus DILAYANI.', 'kosong'));
+      isi.replaceChildren(kotak);
+      return;
+    }
+    const info = el('table');
+    const tb = el('tbody');
+    for (const [label, nilai] of [
+      ['Status kunjungan', k.status], ['Mulai', (k.mulai || '').replace('T', ' ')],
+      ['Keluhan', k.keluhan || '-'], ['Diagnosis', k.diagnosis || '-'], ['Catatan', k.catatan || '-']]) {
+      const tr = el('tr');
+      tr.append(el('th', label), el('td', String(nilai)));
+      tb.append(tr);
+    }
+    info.append(tb);
+    kotak.append(info);
+
+    if (PETA_BOLEH.tutupKunjungan && k.status === 'BERLANGSUNG') {
+      kotak.append(el('h3', 'Tutup kunjungan'));
+      const form = el('form', null, 'ringkas');
+      form.id = 'formTutupKunjungan';
+      const isiField = (nama, label, tipe) => {
+        const l = el('label', label);
+        const input = el(tipe === 'area' ? 'textarea' : 'input');
+        input.name = nama;
+        l.append(input);
+        return l;
+      };
+      form.append(isiField('keluhan', 'Keluhan utama'), isiField('diagnosis', 'Kode ICD-10 (mis. K02.9)'),
+        isiField('catatan', 'Catatan'));
+      const kirim = el('button', 'Simpan & selesaikan', 'utama');
+      form.append(kirim);
+      form.onsubmit = e => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(form));
+        for (const key in data) data[key] = data[key].trim() || null;
+        jalankan(async () => {
+          await api(`/antrean/${detail.kodeBooking}/kunjungan`, 'PATCH', data);
+          pesan(`${detail.nomorAntrean}: kunjungan selesai (${data.diagnosis})`);
+          $('detail').close();
+          await muatTab();
+        });
+      };
+      kotak.append(form);
+    }
+    isi.replaceChildren(kotak);
+  }
+
+  async function tabResep(isi) {
+    const kotak = el('div');
+    if (!PETA_BOLEH.tambahResep) {
+      isi.replaceChildren(el('p', 'Resep hanya untuk peran klinis (DOKTER/PERAWAT).', 'kosong'));
+      return;
+    }
+    const k = await ambilKunjungan();
+    if (!k) {
+      kotak.append(el('p', 'Resep bisa ditulis setelah kunjungan dibuka (pasien DILAYANI).', 'kosong'));
+      isi.replaceChildren(kotak);
+      return;
+    }
+    if (!k.resep || !k.resep.length) kotak.append(el('p', 'Belum ada obat.', 'kosong'));
+    else {
+      const tabel = el('table'), tb = el('tbody');
+      const kepala = el('tr');
+      for (const h of ['Obat', 'Dosis', 'Jumlah', 'Aturan pakai']) kepala.append(el('th', h));
+      tabel.append(kepala, tb);
+      for (const r of k.resep) {
+        const tr = el('tr');
+        tr.append(el('td', r.obat), el('td', r.dosis), el('td', String(r.jumlah)), el('td', r.aturanPakai || '-'));
+        tb.append(tr);
+      }
+      kotak.append(tabel);
+    }
+    if (k.status === 'BERLANGSUNG') {
+      kotak.append(el('h3', 'Tambah obat'));
+      const form = el('form', null, 'ringkas');
+      const label = (nama, teks, opsi = {}) => {
+        const l = el('label', teks);
+        const input = el('input');
+        input.name = nama;
+        Object.assign(input, opsi);
+        l.append(input);
+        return l;
+      };
+      form.append(
+        label('obat', 'Nama obat'),
+        label('dosis', 'Dosis', { placeholder: '3x1' }),
+        label('jumlah', 'Jumlah', { type: 'number', min: '1', value: '1' }),
+        label('aturanPakai', 'Aturan pakai', { placeholder: 'sesudah makan' }));
+      const kirim = el('button', 'Tambah', 'utama');
+      form.append(kirim);
+      form.onsubmit = e => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(form));
+        data.jumlah = Number(data.jumlah);
+        jalankan(async () => {
+          await api(`/antrean/${detail.kodeBooking}/kunjungan/resep`, 'POST', data);
+          pesan(`Resep ditambahkan: ${data.obat}`);
+          await muatTab();
+        });
+      };
+      kotak.append(form);
+    }
+    isi.replaceChildren(kotak);
+  }
+
+  async function tabTagihan(isi) {
+    if (!PETA_BOLEH.lihatTagihan) {
+      isi.replaceChildren(el('p', 'Tagihan hanya untuk ADMIN, PENDAFTARAN, atau MANAJEMEN.', 'kosong'));
+      return;
+    }
+    const t = await api(`/antrean/${detail.kodeBooking}/kunjungan/tagihan`).catch(e => {
+      if (/belum memiliki kunjungan/i.test(e.message)) return null;
+      throw e;
+    });
+    if (!t) {
+      isi.replaceChildren(el('p', 'Tagihan bisa diisi setelah kunjungan dibuka (pasien DILAYANI).', 'kosong'));
+      return;
+    }
+    const kotak = el('div');
+    const status = el('p');
+    status.append(el('span', t.status, 'status ' + t.status), document.createTextNode(' · total '));
+    status.append(el('span', rupiah(t.total), 'total'));
+    kotak.append(status);
+
+    if (!t.item || !t.item.length) kotak.append(el('p', 'Belum ada baris biaya.', 'kosong'));
+    else {
+      const tabel = el('table'), tb = el('tbody');
+      const kepala = el('tr');
+      for (const h of ['Keterangan', 'Kategori', 'Harga']) kepala.append(el('th', h));
+      tabel.append(kepala, tb);
+      for (const i of t.item) {
+        const tr = el('tr');
+        tr.append(el('td', i.keterangan), el('td', i.kategori), el('td', rupiah(i.harga)));
+        tb.append(tr);
+      }
+      kotak.append(tabel);
+    }
+
+    if (PETA_BOLEH.ubahTagihan && t.status === 'BELUM_DIBAYAR') {
+      kotak.append(el('h3', 'Tambah biaya'));
+      const form = el('form', null, 'ringkas');
+      const label = (nama, teks) => { const l = el('label', teks); l.append(el('input')), l.firstChild; return l; };
+      const lKet = el('label', 'Keterangan');
+      const iKet = el('input'); iKet.name = 'keterangan'; lKet.append(iKet);
+      const lKat = el('label', 'Kategori');
+      const sKat = el('select'); sKat.name = 'kategori';
+      for (const k of ['KONSULTASI', 'OBAT', 'TINDAKAN', 'ADMINISTRASI']) sKat.append(new Option(k, k));
+      lKat.append(sKat);
+      const lHarga = el('label', 'Harga (Rp)');
+      const iHarga = el('input'); iHarga.name = 'harga'; iHarga.type = 'number'; iHarga.min = '0'; iHarga.value = '0';
+      lHarga.append(iHarga);
+      form.append(lKet, lKat, lHarga);
+      const kirim = el('button', 'Tambah', 'utama');
+      form.append(kirim);
+      form.onsubmit = e => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(form));
+        data.harga = Number(data.harga);
+        jalankan(async () => {
+          await api(`/antrean/${detail.kodeBooking}/kunjungan/tagihan`, 'POST', data);
+          pesan('Biaya ditambahkan');
+          await muatTab();
+        });
+      };
+      kotak.append(form);
+
+      const lunasi = el('div', null, 'baris');
+      const bLunas = el('button', 'Lunasi tagihan', 'utama');
+      bLunas.onclick = () => jalankan(async () => {
+        await api(`/antrean/${detail.kodeBooking}/kunjungan/tagihan`, 'PATCH', { lunas: true });
+        pesan('Tagihan dilunasi');
+        await muatTab();
+      });
+      lunasi.append(bLunas);
+      kotak.append(lunasi);
+    }
+    isi.replaceChildren(kotak);
+  }
+
+  async function tabFhir(isi) {
+    if (!PETA_BOLEH.lihatFhir) {
+      isi.replaceChildren(el('p', 'Data FHIR hanya untuk peran yang berhak melihat PII.', 'kosong'));
+      return;
+    }
+    const kotak = el('div');
+    const muat = el('pre', 'Memuat…');
+    const tombol = el('div', null, 'baris');
+    const b = el('button', 'Muat ulang');
+    b.onclick = async () => {
+      try {
+        muat.textContent = 'Memuat…';
+        const data = await api(`/fhir/Patient/${detail.pasien.noRm}`, 'GET', null, 'application/fhir+json');
+        muat.textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        muat.textContent = e.message;
+      }
+    };
+    tombol.append(b);
+    kotak.append(el('h3', 'FHIR R4 Patient'), tombol, muat);
+    isi.replaceChildren(kotak);
+    await b.onclick();
+  }
+
+  /* ---------- Form utama ---------- */
+
   formPasien.onsubmit = e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(formPasien));
@@ -256,19 +661,20 @@
     });
   };
 
-  let sesiDokter = [];
-
   formAntrean.onsubmit = e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(formAntrean));
     if (!data.jadwalId) delete data.jadwalId;
     jalankan(async () => {
-      const a = await api('/antrean', 'POST', { ...data, tanggal: hariIni() });
+      const a = await api('/antrean', 'POST', { ...data, tanggal: isoHariIni() });
       pesan(`Nomor antrean ${a.nomorAntrean}, kode booking ${a.kodeBooking}`);
+      // Papan langsung disegarkan agar antrean baru terlihat tanpa menunggu timer.
+      await muatPapan();
     });
   };
 
   formAntrean.kodePoli.onchange = isiSesi;
+  $('muatRiwayat').onclick = () => jalankan(muatRiwayat);
 
   formLogin.onsubmit = e => {
     e.preventDefault();
@@ -281,11 +687,15 @@
       const data = await r.json();
       if (!r.ok) throw new Error(data.metadata.message);
       token = data.response.token;
+      peran = data.response.petugas.peran;
       sessionStorage.setItem('simrs-token', token);
-      tampilSiapa();
-      $('siapa').textContent = `🔓 ${data.response.petugas.nama} (${data.response.petugas.peran})`;
+      sessionStorage.setItem('simrs-peran', peran);
+      sessionStorage.setItem('simrs-nama', data.response.petugas.nama);
+      terapkanPeran();
+      // Riwayat butuh daftar pasien yang dimuat oleh muatPilihan, jadi muat untuk semua peran.
       await muatPilihan(formAntrean.noRm.value);
-      pesan(`Masuk sebagai ${data.response.petugas.nama}`);
+      if (PETA_BOLEH.riwayat) await muatRiwayat();
+      pesan(`Masuk sebagai ${data.response.petugas.nama} (${peran})`);
     });
   };
 
@@ -300,10 +710,15 @@
     for (const k in isi) formPasien.elements[k].value = isi[k];
   };
 
-  const muatSemua = () => jalankan(() => muatPilihan(formAntrean.noRm.value));
   tampilSiapa();
-  if (token) muatSemua();
-  // Segarkan berkala agar perubahan dari klien lain ikut tampil.
+  terapkanPeran();
+  if (token) {
+    jalankan(() => muatPilihan(formAntrean.noRm.value));
+    if (PETA_BOLEH.riwayat) {
+      jalankan(() => muatRiwayat());
+    }
+  }
+  // Segarkan berkala agar perubahan dari klien lain ikut tampil (dialog tidak disentuh).
   setInterval(() => { if (token) muatPapan().catch(() => {}); }, 5000);
 </script>
 </body>

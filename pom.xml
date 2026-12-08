@@ -78,6 +78,19 @@
             <version>2.0.16</version>
         </dependency>
 
+        <!-- Dokumentasi OpenAPI 3 yang dibangkitkan dari anotasi JAX-RS -->
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-jaxrs2-jakarta</artifactId>
+            <version>2.2.22</version>
+        </dependency>
+        <!-- Aset Swagger UI disajikan lokal (tanpa CDN) agar demo jalan offline -->
+        <dependency>
+            <groupId>org.webjars</groupId>
+            <artifactId>swagger-ui</artifactId>
+            <version>5.17.14</version>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

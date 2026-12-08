@@ -24,6 +24,7 @@ public class PetugasService {
             akun("admin", "Administrator", IdentitasPetugas.Peran.ADMIN, "admin123"),
             akun("pendaftaran", "Petugas Pendaftaran", IdentitasPetugas.Peran.PENDAFTARAN, "pendaftaran123"),
             akun("dokter", "dr. Rina", IdentitasPetugas.Peran.DOKTER, "dokter123"),
+            akun("perawat", "Ns. Dewi", IdentitasPetugas.Peran.PERAWAT, "perawat123"),
             akun("manajemen", "Manajer RS", IdentitasPetugas.Peran.MANAJEMEN, "manajemen123"));
 
     /** Cocokkan kredensial; null bila tidak cocok (pesan error disamakan agar tidak membocorkan username). */

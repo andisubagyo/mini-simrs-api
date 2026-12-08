@@ -25,20 +25,33 @@ public class AuthFilter implements ContainerRequestFilter {
     static final String PROPERTY_IDENTITAS = "identitasPetugas";
 
     /** Path yang boleh diakses tanpa kredensial apa pun. */
-    private static final Set<String> PUBLIK = Set.of("status", "auth/login");
+    private static final Set<String> PUBLIK = Set.of("status", "auth/login",
+            "openapi.json", "openapi.yaml");
 
     private final String apiKey;
     private final AuthResource.TokenService token;
+    private final Set<String> publik;
 
-    public AuthFilter(String apiKey, AuthResource.TokenService token) {
+    /**
+     * @param publikTambahan path tambahan yang boleh dibuka tanpa kredensial,
+     *                       mis. berkas spesifikasi OpenAPI
+     */
+    public AuthFilter(String apiKey, AuthResource.TokenService token, String... publikTambahan) {
         this.apiKey = apiKey;
         this.token = token;
+        this.publik = new java.util.HashSet<>(PUBLIK);
+        this.publik.addAll(java.util.List.of(publikTambahan));
+    }
+
+    /** Path publik efektif setelah penggabungan. */
+    java.util.Set<String> publik() {
+        return java.util.Set.copyOf(publik);
     }
 
     @Override
     public void filter(ContainerRequestContext ctx) {
         String path = ctx.getUriInfo().getPath().replaceFirst("^/+", "").replaceFirst("/+$", "");
-        if (PUBLIK.contains(path)) return;
+        if (publik.contains(path)) return;
 
         IdentitasPetugas id = dariBearer(ctx);
         boolean mesin = id == null && String.valueOf(apiKey).equals(ctx.getHeaderString(HEADER_API_KEY));

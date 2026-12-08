@@ -1,7 +1,12 @@
 package id.portofolio.simrs.config;
 
-import id.portofolio.simrs.service.AntreanService;
+import id.portofolio.simrs.resource.AntreanResource;
+import id.portofolio.simrs.resource.BpjsResource;
+import id.portofolio.simrs.resource.FhirResource;
 import id.portofolio.simrs.resource.JadwalResource;
+import id.portofolio.simrs.resource.PasienResource;
+import id.portofolio.simrs.resource.PoliResource;
+import id.portofolio.simrs.service.AntreanService;
 import id.portofolio.simrs.service.AuditService;
 import id.portofolio.simrs.service.Database;
 import id.portofolio.simrs.service.JadwalService;
@@ -48,10 +53,15 @@ public class AppConfig extends ResourceConfig {
         register(AuditResource.class);
         register(JadwalResource.class);
         register(JsonConfig.class);
+        // Spesifikasi OpenAPI dibangkitkan dari resource di atas (tanpa kelas ini sendiri).
+        register(new OpenApiConfig(java.util.List.of(
+                PasienResource.class, AntreanResource.class, FhirResource.class,
+                BpjsResource.class, PoliResource.class, JadwalResource.class,
+                StatusResource.class, AuthResource.class, AuditResource.class, OpenApiConfig.class)));
 
         AuthResource.TokenService token = new AuthResource.TokenService(jwtSecret, 8 * 3600);
         register(JejakFilter.class);
-        register(new AuthFilter(apiKey, token));
+        register(new AuthFilter(apiKey, token, "openapi.json", "openapi.yaml"));
         register(PeranFilter.class);
         register(ErrorMappers.Bisnis.class);
         register(ErrorMappers.Validasi.class);

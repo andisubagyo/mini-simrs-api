@@ -62,7 +62,8 @@ java -jar target/mini-simrs-api.jar
 
 ### Demo
 
-- **Halaman web**: buka http://localhost:8080/ — masuk dengan akun demo, lalu daftarkan pasien, pilih sesi dokter, ambil nomor antrean, ubah status, dan isi catatan klinis.
+- **Halaman web**: buka http://localhost:8080/ — masuk dengan akun demo, lalu daftarkan pasien, pilih sesi dokter, ambil nomor antrean, ubah status, dan isi catatan klinis. Klik **Detail** pada baris antrean untuk membuka **Kunjungan/Klinis**, **Resep**, **Tagihan**, dan **FHIR**; bagian **Riwayat Pasien** menampilkan kunjungan sebelumnya. Tombol yang tidak sesuai peran disembunyikan (server tetap menjadi penjaga akhir).
+- **Dokumentasi API**: buka http://localhost:8080/docs/ — Swagger UI memuat spesifikasi OpenAPI 3 dari `/api/openapi.json` (dibangkitkan dari kode). Tekan **Authorize** untuk memasang token JWT atau `X-Api-Key`, lalu coba endpoint langsung dari browser.
 - **Akun demo** (sengaja tertulis di sini karena hanya untuk demo):
 
 | Username | Kata sandi | Peran |
@@ -70,9 +71,10 @@ java -jar target/mini-simrs-api.jar
 | `admin` | `admin123` | ADMIN |
 | `pendaftaran` | `pendaftaran123` | PENDAFTARAN |
 | `dokter` | `dokter123` | DOKTER |
+| `perawat` | `perawat123` | PERAWAT |
 | `manajemen` | `manajemen123` | MANAJEMEN |
 
-- **Skrip PowerShell** (server harus menyala): `powershell -ExecutionPolicy Bypass -File .\demo.ps1`
+- **Skrip PowerShell** (server harus menyala): `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Skrip login sebagai petugas, memilih sesi dokter (memakai tanggal terdekat bila hari ini tidak ada jadwal), lalu menjalankan seluruh alur: daftar pasien → antrean → panggil → layani → resep → tutup kunjungan → biaya → lunas → riwayat → FHIR → audit. Port lain: `.\demo.ps1 -Port 9090`.
 
 ### Konfigurasi (environment variable)
 
@@ -95,12 +97,16 @@ Flyway dan menolak start bila skema tidak cocok. Migrasi hanya dijalankan bila
 
 Base URL: `http://localhost:8080/api`
 
+Dokumentasi interaktif: **http://localhost:8080/docs/** (Swagger UI).
+Spesifikasi mentah: **`/api/openapi.json`** — dapat dibuka tanpa kredensial.
+
 ### Autentikasi & sistem
 
 | Method | Endpoint | Keterangan |
 |---|---|---|
 | GET | `/status` | Health check + probe database (publik) |
 | POST | `/auth/login` | Login petugas → token JWT (publik) |
+| GET | `/openapi.json` | Spesifikasi OpenAPI 3 (publik) |
 | GET | `/audit?ukuran=50` | Jejak audit (khusus ADMIN) |
 
 ### Master
@@ -242,12 +248,15 @@ src/main/java/id/portofolio/simrs/
 └── resource/                 # endpoint REST (termasuk FHIR)
 src/main/resources/db/migration/            # skema: V1 awal … V5 tagihan
 src/main/resources/web/index.html           # halaman demo (HTML + JavaScript)
+src/main/resources/web/docs/index.html      # Swagger UI (aset dari webjar lokal)
+src/main/java/.../config/OpenApiConfig.java # spesifikasi OpenAPI dari anotasi resource
 src/test/java/.../                          # pengujian end-to-end lewat HTTP
 .github/workflows/ci.yml                    # CI: build & jalankan seluruh tes
 ```
 
 ## Pengembangan berikutnya
 
+- Dockerfile + docker-compose (aplikasi + PostgreSQL) agar mudah dijalankan reviewer
 - Kirim otomatis data kunjungan/resep ke SATUSEHAT (saat ini baru pemetaan baca)
 - VClaim: SEP, rujukan, dan antrean online (bukan baru cek kepesertaan)
 - Daftar petugas di database (menggantikan akun demo di kode) + manajemen sesi/refresh token
