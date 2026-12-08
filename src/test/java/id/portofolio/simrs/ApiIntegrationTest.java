@@ -115,17 +115,17 @@ class ApiIntegrationTest {
     @Test @Order(8)
     void ambilAntrean() throws Exception {
         String body = """
-            {"noRm":"%s","kodePoli":"INT","tanggal":"%s","jenisPasien":"JKN"}""".formatted(noRmBudi, HARI_INI);
+            {"noRm":"%s","kodePoli":"UMU","tanggal":"%s","jenisPasien":"JKN"}""".formatted(noRmBudi, HARI_INI);
         Hasil h = kirim("POST", "/antrean", body);
         assertEquals(201, h.status());
-        assertEquals("INT-001", h.body().at("/response/nomorAntrean").asText());
+        assertEquals("UMU-001", h.body().at("/response/nomorAntrean").asText());
         kodeBooking = h.body().at("/response/kodeBooking").asText();
     }
 
     @Test @Order(9)
     void antreanGandaDitolak() throws Exception {
         String body = """
-            {"noRm":"%s","kodePoli":"INT","tanggal":"%s","jenisPasien":"JKN"}""".formatted(noRmBudi, HARI_INI);
+            {"noRm":"%s","kodePoli":"UMU","tanggal":"%s","jenisPasien":"JKN"}""".formatted(noRmBudi, HARI_INI);
         assertEquals(409, kirim("POST", "/antrean", body).status());
     }
 
@@ -134,7 +134,7 @@ class ApiIntegrationTest {
         Hasil p = kirim("POST", "/pasien", pasienJson("3509014101950002", null, "Siti Aminah"));
         String rm = p.body().at("/response/noRm").asText();
         String body = """
-            {"noRm":"%s","kodePoli":"ANA","tanggal":"%s","jenisPasien":"JKN"}""".formatted(rm, HARI_INI);
+            {"noRm":"%s","kodePoli":"UMU","tanggal":"%s","jenisPasien":"JKN"}""".formatted(rm, HARI_INI);
         assertEquals(400, kirim("POST", "/antrean", body).status());
     }
 
@@ -153,11 +153,11 @@ class ApiIntegrationTest {
     void ringkasanDashboard() throws Exception {
         Hasil h = kirim("GET", "/antrean/ringkasan?tanggal=" + HARI_INI, null);
         JsonNode inter = null;
-        for (JsonNode n : h.body().get("response")) if (n.get("kodePoli").asText().equals("INT")) inter = n;
+        for (JsonNode n : h.body().get("response")) if (n.get("kodePoli").asText().equals("UMU")) inter = n;
         assertNotNull(inter);
         assertEquals(1, inter.get("selesai").asInt());
-        assertEquals(29, inter.get("sisaKuota").asInt());
-        assertEquals("INT-001", inter.get("antreanTerakhirDipanggil").asText());
+        assertEquals(49, inter.get("sisaKuota").asInt());
+        assertEquals("UMU-001", inter.get("antreanTerakhirDipanggil").asText());
     }
 
     @Test @Order(13)
@@ -168,6 +168,46 @@ class ApiIntegrationTest {
     @Test @Order(14)
     void endpointTidakAda() throws Exception {
         assertEquals(404, kirim("GET", "/pasien/RM-999999", null).status());
+    }
+
+    /**
+     * Antrean yang sudah dibatalkan tidak boleh "menghabiskan" slot pasien.
+     * Pasien yang membatalkan lalu mendaftar lagi di poli & tanggal yang sama
+     * harus mendapat nomor baru, bukan error dari database.
+     */
+    @Test @Order(16)
+    void pasienBisaMendaftarLagiSetelahAntreannyaDibatalkan() throws Exception {
+        Hasil p = kirim("POST", "/pasien", pasienJson("3509011203900003", null, "Joko Batal"));
+        String rm = p.body().at("/response/noRm").asText();
+        String body = """
+            {"noRm":"%s","kodePoli":"UMU","tanggal":"%s","jenisPasien":"UMUM"}""".formatted(rm, HARI_INI);
+
+        Hasil pertama = kirim("POST", "/antrean", body);
+        assertEquals(201, pertama.status());
+        String kode = pertama.body().at("/response/kodeBooking").asText();
+        assertEquals(200, kirim("PATCH", "/antrean/" + kode + "/status", "{\"status\":\"BATAL\"}").status());
+
+        Hasil kedua = kirim("POST", "/antrean", body);
+        assertEquals(201, kedua.status(),
+                "setelah dibatalkan, pasien harus bisa mendaftar lagi: " + kedua.body());
+        assertNotEquals(kode, kedua.body().at("/response/kodeBooking").asText());
+
+        // Batal lagi lalu daftar lagi: dua baris BATAL untuk pasien/poli/tanggal
+        // yang sama harus tetap bisa hidup berdampingan.
+        String kode2 = kedua.body().at("/response/kodeBooking").asText();
+        assertEquals(200, kirim("PATCH", "/antrean/" + kode2 + "/status", "{\"status\":\"BATAL\"}").status());
+        assertEquals(201, kirim("POST", "/antrean", body).status(),
+                "pembatalan berulang tidak boleh mengunci pasien");
+    }
+
+    @Test @Order(17)
+    void halamanDemoMendukungLoginDanPemilihanSesiDokter() throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + PORT + "/")).build();
+        HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+        String html = r.body();
+        assertTrue(html.contains("Masuk"), "halaman demo harus punya form login petugas");
+        assertTrue(html.contains("jadwalId"), "halaman demo harus mengirim sesi dokter yang dipilih");
+        assertTrue(html.contains("Dokter"), "papan antrean harus menampilkan dokter");
     }
 
     @Test @Order(15)

@@ -1,7 +1,7 @@
 # Mini SIMRS REST API
 
-REST API sederhana untuk **pendaftaran pasien dan antrean poli rawat jalan** rumah sakit.
-Konsepnya meniru alur di SIMRS dan **Antrean Online BPJS (Mobile JKN)**: ada nomor rekam medis, kode booking, nomor antrean, kuota poli, dan status antrean.
+REST API sederhana untuk **pendaftaran pasien, antrean poli, dan pelayanan rawat jalan** rumah sakit.
+Konsepnya meniru alur di SIMRS dan **Antrean Online BPJS (Mobile JKN)**: ada nomor rekam medis, kode booking, nomor antrean, kuota poli, status antrean, jadwal dokter, catatan kunjungan, resep, dan tagihan.
 
 Dibangun dengan teknologi **Java EE / Jakarta EE**:
 
@@ -12,6 +12,7 @@ Dibangun dengan teknologi **Java EE / Jakarta EE**:
 | **Jakarta Bean Validation** | Validasi input (NIK 16 digit, BPJS 13 digit, dll.) |
 | **Jakarta Dependency Injection** (HK2) | Injeksi service ke resource |
 | **Grizzly** | HTTP server embedded (bisa jalan tanpa install app server) |
+| **Flyway** | Migrasi skema database (V1–V5) |
 | **H2 / MySQL / PostgreSQL** | Database |
 | **JUnit 5** | Pengujian end-to-end lewat HTTP |
 
@@ -19,13 +20,24 @@ Dibangun dengan teknologi **Java EE / Jakarta EE**:
 
 - **Pasien**: CRUD dan pencarian (nama/NIK/no BPJS), nomor RM otomatis (`RM-000001`), tolak NIK/BPJS ganda.
 - **Antrean**: ambil nomor (`INT-001`) dan kode booking (`20261208INT001`), dengan aturan:
-  - satu pasien hanya satu antrean per poli per hari,
+  - satu pasien hanya satu antrean aktif per poli per hari (antrean batal boleh diulang),
   - tidak boleh melebihi kuota harian poli,
   - pasien JKN wajib punya nomor BPJS,
   - nomor antrean aman dari pendaftaran bersamaan (*pessimistic lock*).
 - **Alur status antrean** yang terkontrol: `MENUNGGU → DIPANGGIL → DILAYANI → SELESAI` (atau `BATAL`), tidak bisa loncat.
 - **Ringkasan dashboard** per poli: total, sisa kuota, menunggu, dilayani, selesai, nomor terakhir dipanggil.
-- **Keamanan**: setiap request wajib header `X-Api-Key`.
+- **Jadwal dokter**: dokter praktik per poli pada hari & jam tertentu, dengan kuota per sesi. Antrean wajib memilih sesi (`jadwalId`) untuk poli yang punya jadwal.
+- **Kunjungan (encounter)**: terbuka otomatis saat antrean `DILAYANI`, ditutup dengan keluhan, diagnosis ICD-10, dan catatan. Kunjungan selesai menutup antrean. Riwayat per pasien tersedia.
+- **Resep**: baris obat menempel pada kunjungan; hanya bisa ditambah selama kunjungan berlangsung.
+- **Tagihan**: baris biaya per kunjungan (konsultasi/obat/tindakan/administrasi), total otomatis, pelunasan sekali lalu terkunci.
+- **Keamanan**:
+  - **Login petugas (JWT)** dengan peran `ADMIN`, `PENDAFTARAN`, `DOKTER`, `PERAWAT`, `MANAJEMEN`.
+  - **API key** (`X-Api-Key`) tetap berlaku untuk integrasi mesin-ke-mesin.
+  - **RBAC** per endpoint via anotasi `@BolehDiaksesOleh`.
+  - **PII disamarkan** (NIK/BPJS) untuk peran yang tidak membutuhkannya (UU PDP 27/2022).
+- **Audit trail**: setiap perubahan data penting dicatat (aktor, aksi, entitas, waktu) — `GET /audit` untuk admin.
+- **Idempotensi**: header `Idempotency-Key` mencegah pendaftaran ganda saat tombol/retry terkirim dua kali.
+- **Observability**: setiap respons membawa `X-Request-Id`; satu baris log akses per permintaan.
 - **Format respons seragam** ala web service BPJS:
 
 ```json
@@ -37,7 +49,7 @@ Dibangun dengan teknologi **Java EE / Jakarta EE**:
 Kebutuhan: **JDK 17+** dan **Maven 3.8+**.
 
 ```bash
-mvn test            # jalankan 15 skenario pengujian
+mvn test            # jalankan seluruh skenario pengujian (end-to-end, H2 in-memory)
 mvn exec:java       # jalankan server di http://localhost:8080
 ```
 
@@ -50,7 +62,16 @@ java -jar target/mini-simrs-api.jar
 
 ### Demo
 
-- **Halaman web**: buka http://localhost:8080/ untuk mendaftarkan pasien, mengambil nomor antrean, dan mengelola papan antrean. Tombol *Isi data contoh* mengisi form otomatis.
+- **Halaman web**: buka http://localhost:8080/ — masuk dengan akun demo, lalu daftarkan pasien, pilih sesi dokter, ambil nomor antrean, ubah status, dan isi catatan klinis.
+- **Akun demo** (sengaja tertulis di sini karena hanya untuk demo):
+
+| Username | Kata sandi | Peran |
+|---|---|---|
+| `admin` | `admin123` | ADMIN |
+| `pendaftaran` | `pendaftaran123` | PENDAFTARAN |
+| `dokter` | `dokter123` | DOKTER |
+| `manajemen` | `manajemen123` | MANAJEMEN |
+
 - **Skrip PowerShell** (server harus menyala): `powershell -ExecutionPolicy Bypass -File .\demo.ps1`
 
 ### Konfigurasi (environment variable)
@@ -58,53 +79,130 @@ java -jar target/mini-simrs-api.jar
 | Variabel | Default | Keterangan |
 |---|---|---|
 | `PORT` | `8080` | Port server |
-| `API_KEY` | `rahasia-dev` | Nilai header `X-Api-Key` |
-| `DB_URL` | H2 in-memory | mis. `jdbc:mysql://localhost:3306/simrs` |
+| `API_KEY` | `rahasia-dev` | Nilai header `X-Api-Key` untuk integrasi mesin |
+| `JWT_SECRET` | nilai dev | Rahasia tanda tangan token; **wajib diganti di produksi** |
+| `DB_URL` | H2 in-memory | mis. `jdbc:postgresql://localhost:5432/simrs` |
 | `DB_USER`, `DB_PASSWORD`, `DB_DRIVER` | – | Kredensial & driver database |
+| `DB_MIGRATE` | – | Set `true` agar Flyway menjalankan migrasi pada database sungguhan |
+| `VCLAIM_BASE_URL` | – | mis. `https://apijkn.bpjs-kesehatan.go.id/vclaim-rest` (sandbox/produksi) |
+| `VCLAIM_CONS_ID`, `VCLAIM_SECRET`, `VCLAIM_USER_KEY` | – | Kredensial VClaim; bila kosong endpoint BPJS memberi 503 yang jelas |
 
-Untuk MySQL/PostgreSQL, tambahkan dependency driver-nya di `pom.xml`
-(`com.mysql:mysql-connector-j` atau `org.postgresql:postgresql`).
+Pada database sungguhan (bukan H2 in-memory), aplikasi **memverifikasi** skema lewat
+Flyway dan menolak start bila skema tidak cocok. Migrasi hanya dijalankan bila
+`DB_MIGRATE=true`, sehingga kesalahan konfigurasi tidak diam-diam mengubah data.
 
 ## Daftar endpoint
 
 Base URL: `http://localhost:8080/api`
 
+### Autentikasi & sistem
+
 | Method | Endpoint | Keterangan |
 |---|---|---|
-| GET | `/status` | Health check (tanpa API key) |
+| GET | `/status` | Health check + probe database (publik) |
+| POST | `/auth/login` | Login petugas → token JWT (publik) |
+| GET | `/audit?ukuran=50` | Jejak audit (khusus ADMIN) |
+
+### Master
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
 | GET | `/poli` | Daftar poli & kuota |
+| GET | `/dokter` | Daftar dokter |
+| GET | `/jadwal?tanggal=` | Sesi dokter yang berlaku |
+
+### Pasien & antrean
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
 | GET | `/pasien?q=&halaman=1&ukuran=20` | Cari pasien |
 | GET | `/pasien/{noRm}` | Detail pasien |
 | POST | `/pasien` | Daftar pasien baru |
 | PUT | `/pasien/{noRm}` | Ubah data pasien |
 | DELETE | `/pasien/{noRm}` | Hapus pasien (jika belum punya antrean) |
+| GET | `/pasien/{noRm}/kunjungan` | Riwayat kunjungan pasien |
 | POST | `/antrean` | Ambil nomor antrean |
 | GET | `/antrean?tanggal=&poli=&status=` | Daftar antrean |
 | GET | `/antrean/{kodeBooking}` | Detail antrean |
 | PATCH | `/antrean/{kodeBooking}/status` | Ubah status antrean |
-| GET | `/antrean/ringkasan?tanggal=` | Ringkasan untuk dashboard |
+| GET | `/antrean/ringkasan?tanggal=` | Ringkasan dashboard |
+
+### Pelayanan klinis
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| GET | `/antrean/{kodeBooking}/kunjungan` | Catatan kunjungan |
+| PATCH | `/antrean/{kodeBooking}/kunjungan` | Tutup kunjungan (keluhan, diagnosis ICD-10, catatan) |
+| POST | `/antrean/{kodeBooking}/kunjungan/resep` | Tambah baris obat |
+| GET | `/antrean/{kodeBooking}/kunjungan/resep` | Daftar obat kunjungan |
+| GET | `/antrean/{kodeBooking}/kunjungan/tagihan` | Total biaya kunjungan |
+| POST | `/antrean/{kodeBooking}/kunjungan/tagihan` | Tambah baris biaya |
+| PATCH | `/antrean/{kodeBooking}/kunjungan/tagihan` | Lunasi tagihan |
+
+### Interoperabilitas SATUSEHAT (FHIR R4)
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| GET | `/fhir/Patient/{noRm}` | Resource `Patient` (`application/fhir+json`) |
+| GET | `/fhir/Patient?nama=` | `Bundle` searchset |
+
+### BPJS VClaim
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| GET | `/bpjs/peserta/{noKartu}?tanggal=` | Cek kepesertaan BPJS (ADMIN/PENDAFTARAN) |
+
+### Menguji VClaim tanpa kredensial resmi
+
+Proyek menyertakan **gateway tiruan** (`id.portofolio.simrs.dev.GatewayVclaimTiruan`)
+yang meniru kontrak sandbox: memeriksa `X-cons-id`, `X-timestamp`, `X-signature`
+(HMAC-SHA256), `user_key`, lalu membalas payload AES-256-CBC.
+
+```bash
+# Terminal 1 — gateway tiruan
+mvn -q exec:java -Dexec.mainClass=id.portofolio.simrs.dev.JalankanGatewayVclaim
+
+# Terminal 2 — aplikasi diarahkan ke gateway tiruan
+VCLAIM_BASE_URL=http://localhost:9100 VCLAIM_CONS_ID=12345 \
+VCLAIM_SECRET=rahasia-vclaim VCLAIM_USER_KEY=kunci-pengguna \
+mvn -q exec:java
+```
+
+Kredensial sandbox resmi cukup mengganti base URL dan tiga nilai di atas; kode klien tidak berubah.
 
 ## Contoh pemakaian (curl)
 
 ```bash
-# 1. Daftar pasien
+# 0. Login petugas -> token
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"pendaftaran","password":"pendaftaran123"}' | jq -r .response.token)
+
+# 1. Daftar pasien (idempoten: aman dikirim ulang dengan kunci yang sama)
 curl -X POST http://localhost:8080/api/pasien \
-  -H "Content-Type: application/json" -H "X-Api-Key: rahasia-dev" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: daftar-budi-001" \
   -d '{"nik":"3509011705900001","noBpjs":"0001234567890","nama":"Budi Santoso",
        "jenisKelamin":"L","tanggalLahir":"1990-05-17","alamat":"Jember","noHp":"081234567890"}'
 
-# 2. Ambil antrean Poli Penyakit Dalam (ganti tanggal dengan hari ini)
+# 2. Ambil antrean Poli Umum (ganti tanggal dengan hari ini)
 curl -X POST http://localhost:8080/api/antrean \
-  -H "Content-Type: application/json" -H "X-Api-Key: rahasia-dev" \
-  -d '{"noRm":"RM-000001","kodePoli":"INT","tanggal":"2026-12-08","jenisPasien":"JKN"}'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
+  -d '{"noRm":"RM-000001","kodePoli":"UMU","tanggal":"2026-12-08","jenisPasien":"JKN"}'
 
-# 3. Panggil pasien
-curl -X PATCH http://localhost:8080/api/antrean/20261208INT001/status \
-  -H "Content-Type: application/json" -H "X-Api-Key: rahasia-dev" \
+# 3. Panggil & layani pasien (oleh dokter)
+curl -X PATCH http://localhost:8080/api/antrean/20261208UMU001/status \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN_DOKTER" \
   -d '{"status":"DIPANGGIL"}'
 
-# 4. Lihat ringkasan dashboard
-curl "http://localhost:8080/api/antrean/ringkasan?tanggal=2026-12-08" -H "X-Api-Key: rahasia-dev"
+# 4. Tutup kunjungan dengan diagnosis ICD-10
+curl -X PATCH http://localhost:8080/api/antrean/20261208UMU001/kunjungan \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN_DOKTER" \
+  -d '{"keluhan":"Demam 3 hari","diagnosis":"A91","catatan":"Istirahat 3 hari"}'
+
+# 5. Ambil data pasien dalam format FHIR
+curl http://localhost:8080/api/fhir/Patient/RM-000001 \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 Contoh respons saat ambil antrean:
@@ -113,12 +211,13 @@ Contoh respons saat ambil antrean:
 {
   "metadata": { "code": 201, "message": "Data berhasil dibuat" },
   "response": {
-    "kodeBooking": "20261208INT001",
-    "nomorAntrean": "INT-001",
+    "kodeBooking": "20261208UMU001",
+    "nomorAntrean": "UMU-001",
     "tanggal": "2026-12-08",
     "jenisPasien": "JKN",
     "status": "MENUNGGU",
-    "poli": { "kode": "INT", "nama": "Poli Penyakit Dalam", "kuotaHarian": 30 },
+    "poli": { "kode": "UMU", "nama": "Poli Umum", "kuotaHarian": 50 },
+    "dokter": { "kodeDokter": "D001", "nama": "dr. Budi Santoso, Sp.PD", "...": "..." },
     "pasien": { "noRm": "RM-000001", "nama": "Budi Santoso", "...": "..." }
   }
 }
@@ -135,18 +234,22 @@ Contoh respons error (validasi):
 ```
 src/main/java/id/portofolio/simrs/
 ├── Main.java                 # menjalankan server
-├── config/                   # konfigurasi JAX-RS, filter API key, error handler, JSON
-├── entity/                   # entitas JPA: Pasien, Poli, Antrean
+├── config/                   # JAX-RS, auth JWT & RBAC, audit, idempotensi, request-id, error handler
+├── entity/                   # entitas JPA: Pasien, Poli, Antrean, Dokter, JadwalDokter,
+│                             #   Kunjungan, Resep, Tagihan, TagihanItem, AuditLog, IdempotencyRecord
 ├── dto/                      # request/response + validasi
-├── service/                  # logika bisnis & transaksi database
-└── resource/                 # endpoint REST
+├── service/                  # logika bisnis, transaksi database, migrasi Flyway
+└── resource/                 # endpoint REST (termasuk FHIR)
+src/main/resources/db/migration/            # skema: V1 awal … V5 tagihan
 src/main/resources/web/index.html           # halaman demo (HTML + JavaScript)
-src/test/java/.../ApiIntegrationTest.java   # 15 skenario uji end-to-end
+src/test/java/.../                          # pengujian end-to-end lewat HTTP
+.github/workflows/ci.yml                    # CI: build & jalankan seluruh tes
 ```
 
 ## Pengembangan berikutnya
 
-- Integrasi ke API BPJS (VClaim / Antrean Online) dengan tanda tangan `X-signature` (HMAC-SHA256)
-- Kirim data kunjungan ke SATUSEHAT (format FHIR)
-- Login petugas dengan JWT dan hak akses per peran
+- Kirim otomatis data kunjungan/resep ke SATUSEHAT (saat ini baru pemetaan baca)
+- VClaim: SEP, rujukan, dan antrean online (bukan baru cek kepesertaan)
+- Daftar petugas di database (menggantikan akun demo di kode) + manajemen sesi/refresh token
+- Rate limiting, TLS, dan panduan backup/restore untuk produksi
 - Deploy ke WildFly / Payara sebagai WAR

@@ -17,5 +17,8 @@ public record AntreanRequest(
 
         @NotBlank(message = "Jenis pasien wajib diisi (JKN/UMUM)")
         @Pattern(regexp = "JKN|UMUM", message = "Jenis pasien harus JKN atau UMUM")
-        String jenisPasien
+        String jenisPasien,
+
+        /** Sesi dokter. Wajib bila poli punya jadwal, diabaikan bila tidak. */
+        Long jadwalId
 ) { }

@@ -44,9 +44,14 @@
 <header>
   <div>
     <h1>Mini SIMRS</h1>
-    <small>Pendaftaran pasien dan antrean poli rawat jalan (data contoh)</small>
+    <small>Pendaftaran pasien, jadwal dokter, dan kunjungan poli rawat jalan</small>
   </div>
-  <label>API Key <input id="apiKey" value="rahasia-dev"></label>
+  <form id="formLogin" class="baris">
+    <input id="username" placeholder="Username" value="pendaftaran" autocomplete="username">
+    <input id="password" type="password" placeholder="Kata sandi" value="pendaftaran123" autocomplete="current-password">
+    <button class="utama">Masuk</button>
+    <span id="siapa" class="siapa"></span>
+  </form>
 </header>
 
 <main>
@@ -73,6 +78,7 @@
       <form id="formAntrean">
         <label class="f">Pasien <select name="noRm" required></select></label>
         <label class="f">Poli <select name="kodePoli" required></select></label>
+        <label class="f">Sesi dokter <select name="jadwalId"><option value="">(poli tanpa jadwal)</option></select></label>
         <label class="f">Jenis pasien <select name="jenisPasien"><option>JKN</option><option>UMUM</option></select></label>
         <button class="utama">Ambil antrean</button>
       </form>
@@ -85,7 +91,7 @@
       <h2>Papan Antrean Hari Ini</h2>
       <div class="gulir">
         <table>
-          <thead><tr><th>Nomor</th><th>Pasien</th><th>Poli</th><th>Jenis</th><th>Status</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Nomor</th><th>Pasien</th><th>Poli</th><th>Dokter</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody id="papan"></tbody>
         </table>
       </div>
@@ -96,7 +102,8 @@
 
 <script>
   const $ = id => document.getElementById(id);
-  const formPasien = $('formPasien'), formAntrean = $('formAntrean');
+  const formPasien = $('formPasien'), formAntrean = $('formAntrean'), formLogin = $('formLogin');
+  let token = sessionStorage.getItem('simrs-token') || '';
   // Aksi yang boleh untuk tiap status; server tetap memvalidasi ulang.
   const AKSI = {
     MENUNGGU:  [['DIPANGGIL', 'Panggil'], ['BATAL', 'Batal']],
@@ -112,12 +119,22 @@
   async function api(path, method = 'GET', body) {
     const r = await fetch('api' + path, {
       method,
-      headers: { 'X-Api-Key': $('apiKey').value, 'Content-Type': 'application/json' },
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        // Mencegah pendaftaran ganda bila tombol tertekan dua kali.
+        'Idempotency-Key': method === 'GET' ? undefined : crypto.randomUUID()
+      },
       body: body && JSON.stringify(body)
     });
     const data = await r.json();
+    if (r.status === 401) { token = ''; sessionStorage.removeItem('simrs-token'); tampilSiapa(); }
     if (!r.ok) throw new Error(data.metadata.message);
     return data.response;
+  }
+
+  function tampilSiapa() {
+    $('siapa').textContent = token ? '🔓 Masuk' : '🔒 Belum masuk';
   }
 
   let timer;
@@ -160,8 +177,16 @@
         });
         tombol.append(b);
       }
+      // Selesai bisa juga lewat catatan klinis (kunjungan).
+      if (a.status === 'DILAYANI') {
+        const b = el('button', 'Catatan klinis');
+        b.onclick = () => tanyaDiagnosis(a);
+        tombol.append(b);
+      }
       aksi.append(tombol);
-      tr.append(el('td', a.nomorAntrean), el('td', a.pasien.nama), el('td', a.poli.nama), el('td', a.jenisPasien), status, aksi);
+      const dokter = a.dokter ? a.dokter.nama : '-';
+      tr.append(el('td', a.nomorAntrean), el('td', a.pasien.nama), el('td', a.poli.nama),
+        el('td', dokter), status, aksi);
       return tr;
     }));
     if (!antrean.length) {
@@ -173,13 +198,41 @@
     }
   }
 
+  async function tanyaDiagnosis(a) {
+    const keluhan = prompt('Keluhan utama:') || '';
+    const diagnosis = prompt('Kode ICD-10 (mis. A91 / J06.9):') || '';
+    if (!diagnosis) return;
+    jalankan(async () => {
+      await api(`/antrean/${a.kodeBooking}/kunjungan`, 'PATCH', { keluhan, diagnosis });
+      pesan(`${a.nomorAntrean}: kunjungan selesai (${diagnosis})`);
+    });
+  }
+
+  /** Isi pilihan pasien, poli, dan sesi dokter yang praktik hari ini. */
   async function muatPilihan(pilihNoRm) {
-    const [pasien, poli] = await Promise.all([api('/pasien?ukuran=100'), api('/poli')]);
-    const sel = formAntrean.noRm, selPoli = formAntrean.kodePoli, poliTerpilih = selPoli.value;
+    const [pasien, poli, jadwal] = await Promise.all([
+      api('/pasien?ukuran=100'), api('/poli'), api('/jadwal?tanggal=' + hariIni())
+    ]);
+    const sel = formAntrean.noRm, selPoli = formAntrean.kodePoli, selJadwal = formAntrean.jadwalId;
+    const poliTerpilih = selPoli.value, jadwalTerpilih = selJadwal.value;
+
     sel.replaceChildren(...pasien.map(p => new Option(`${p.noRm} - ${p.nama}`, p.noRm)));
     if (pilihNoRm) sel.value = pilihNoRm;
     selPoli.replaceChildren(...poli.map(p => new Option(p.nama, p.kode)));
     if (poliTerpilih) selPoli.value = poliTerpilih;
+
+    sesiDokter = jadwal;
+    isiSesi();
+    if (jadwalTerpilih) selJadwal.value = jadwalTerpilih;
+  }
+
+  function isiSesi() {
+    const selPoli = formAntrean.kodePoli, selJadwal = formAntrean.jadwalId;
+    const cocok = sesiDokter.filter(j => j.poli.kode === selPoli.value);
+    selJadwal.replaceChildren(...(cocok.length
+      ? cocok.map(j => new Option(`${j.dokter.nama} (${j.jam})`, j.id))
+      : [new Option('(poli tanpa jadwal)', '')]));
+    selJadwal.disabled = cocok.length === 0;
   }
 
   async function jalankan(kerja) {
@@ -203,12 +256,36 @@
     });
   };
 
+  let sesiDokter = [];
+
   formAntrean.onsubmit = e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(formAntrean));
+    if (!data.jadwalId) delete data.jadwalId;
     jalankan(async () => {
       const a = await api('/antrean', 'POST', { ...data, tanggal: hariIni() });
       pesan(`Nomor antrean ${a.nomorAntrean}, kode booking ${a.kodeBooking}`);
+    });
+  };
+
+  formAntrean.kodePoli.onchange = isiSesi;
+
+  formLogin.onsubmit = e => {
+    e.preventDefault();
+    jalankan(async () => {
+      const r = await fetch('api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: $('username').value, password: $('password').value })
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.metadata.message);
+      token = data.response.token;
+      sessionStorage.setItem('simrs-token', token);
+      tampilSiapa();
+      $('siapa').textContent = `🔓 ${data.response.petugas.nama} (${data.response.petugas.peran})`;
+      await muatPilihan(formAntrean.noRm.value);
+      pesan(`Masuk sebagai ${data.response.petugas.nama}`);
     });
   };
 
@@ -224,10 +301,10 @@
   };
 
   const muatSemua = () => jalankan(() => muatPilihan(formAntrean.noRm.value));
-  $('apiKey').onchange = muatSemua;
-  muatSemua();
+  tampilSiapa();
+  if (token) muatSemua();
   // Segarkan berkala agar perubahan dari klien lain ikut tampil.
-  setInterval(() => muatPapan().catch(() => {}), 5000);
+  setInterval(() => { if (token) muatPapan().catch(() => {}); }, 5000);
 </script>
 </body>
 </html>

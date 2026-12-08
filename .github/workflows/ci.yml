@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  uji:
+    name: Build & uji
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Semua tes end-to-end berjalan di H2 in-memory; tidak perlu layanan database.
+      - name: Jalankan seluruh skenario uji
+        run: mvn -B --no-transfer-progress test
+
+      - name: Simpan laporan uji bila gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          retention-days: 7

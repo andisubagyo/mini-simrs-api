@@ -7,14 +7,19 @@ import org.glassfish.grizzly.filterchain.FilterChainContext;
 import org.glassfish.grizzly.filterchain.FilterChainEvent;
 import org.glassfish.grizzly.filterchain.NextAction;
 import org.glassfish.grizzly.http.HttpEvents;
+import org.glassfish.grizzly.http.HttpHeader;
 import org.glassfish.grizzly.http.HttpServerFilter;
 import org.glassfish.grizzly.http.server.AddOn;
 import org.glassfish.grizzly.http.server.NetworkListener;
 
 /**
  * Klien seperti java.net.http.HttpClient mengirim "Upgrade: h2c" untuk menawarkan HTTP/2.
- * Grizzly lalu mengabaikan Content-Length, sehingga pembacaan body POST/PATCH menggantung
- * sampai timeout. Server ini hanya melayani HTTP/1.1, jadi tawaran h2c diabaikan.
+ * Server ini hanya melayani HTTP/1.1.
+ * <p>Bila tawaran h2c dibiarkan, Grizzly memperlakukannya sebagai upgrade dan
+ * memutus koneksi (atau mengabaikan Content-Length sehingga body POST/PATCH
+ * menggantung). Di sini tawaran itu dibatalkan: header {@code Upgrade} dan
+ * {@code HTTP2-Settings} dibuang, dan {@code Connection} diubah menjadi
+ * {@code keep-alive} agar koneksi tetap bisa dipakai untuk request berikutnya.</p>
  */
 public class AbaikanUpgradeH2c implements AddOn {
 
@@ -26,7 +31,12 @@ public class AbaikanUpgradeH2c implements AddOn {
             public NextAction handleEvent(FilterChainContext ctx, FilterChainEvent event) throws IOException {
                 if (event instanceof HttpEvents.IncomingHttpUpgradeEvent upgrade
                         && "h2c".equalsIgnoreCase(upgrade.getHttpHeader().getUpgrade())) {
-                    upgrade.getHttpHeader().setIgnoreContentModifiers(false);
+                    HttpHeader permintaan = upgrade.getHttpHeader();
+                    permintaan.setUpgrade(null);
+                    permintaan.getHeaders().removeHeader("Upgrade");
+                    permintaan.getHeaders().removeHeader("HTTP2-Settings");
+                    permintaan.setHeader("Connection", "keep-alive");
+                    permintaan.setIgnoreContentModifiers(false);
                 }
                 return ctx.getInvokeAction();
             }

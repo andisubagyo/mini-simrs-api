@@ -7,6 +7,14 @@
         <class>id.portofolio.simrs.entity.Pasien</class>
         <class>id.portofolio.simrs.entity.Poli</class>
         <class>id.portofolio.simrs.entity.Antrean</class>
+        <class>id.portofolio.simrs.entity.AuditLog</class>
+        <class>id.portofolio.simrs.entity.IdempotencyRecord</class>
+        <class>id.portofolio.simrs.entity.Dokter</class>
+        <class>id.portofolio.simrs.entity.JadwalDokter</class>
+        <class>id.portofolio.simrs.entity.Kunjungan</class>
+        <class>id.portofolio.simrs.entity.Resep</class>
+        <class>id.portofolio.simrs.entity.Tagihan</class>
+        <class>id.portofolio.simrs.entity.TagihanItem</class>
         <properties>
             <!-- Default: H2 in-memory. Bisa diganti MySQL/PostgreSQL lewat environment variable (lihat README) -->
             <property name="jakarta.persistence.jdbc.driver" value="org.h2.Driver"/>

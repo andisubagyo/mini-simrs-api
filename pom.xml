@@ -57,6 +57,21 @@
             <artifactId>h2</artifactId>
             <version>2.3.232</version>
         </dependency>
+
+        <!-- Migrasi skema database (pengganti hbm2ddl.auto di lingkungan nyata) -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+            <version>10.20.1</version>
+        </dependency>
+
+        <!-- Driver PostgreSQL (aktifkan lewat DB_URL/DB_DRIVER, lihat README) -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.4</version>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>

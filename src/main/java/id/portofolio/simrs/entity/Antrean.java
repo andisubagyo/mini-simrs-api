@@ -13,7 +13,8 @@ import java.util.Set;
  */
 @Entity
 @Table(name = "antrean",
-       uniqueConstraints = @UniqueConstraint(columnNames = {"pasien_id", "poli_kode", "tanggal"}))
+       uniqueConstraints = @UniqueConstraint(
+               columnNames = {"pasien_id", "poli_kode", "tanggal", "slot_aktif"}))
 public class Antrean {
 
     public enum Status {
@@ -54,6 +55,14 @@ public class Antrean {
     @JoinColumn(name = "poli_kode")
     private Poli poli;
 
+    /**
+     * Sesi dokter tempat antrean ini diambil. Nullable hanya untuk kompatibilitas
+     * data lama; pendaftaran baru wajib menyertakannya bila poli punya jadwal.
+     */
+    @ManyToOne
+    @JoinColumn(name = "jadwal_id")
+    private JadwalDokter jadwal;
+
     @Column(nullable = false)
     private LocalDate tanggal;
 
@@ -63,6 +72,18 @@ public class Antrean {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private Status status = Status.MENUNGGU;
+
+    /**
+     * Penanda untuk unique constraint gabungan.
+     * <p>Pasien boleh punya banyak antrean BATAL di poli & tanggal yang sama
+     * (mis. daftar, batal, daftar lagi), tetapi hanya satu antrean non-BATAL.
+     * Antrean aktif memakai nilai 0; antrean BATAL memakai id-nya sendiri
+     * (unik per baris), sehingga baris-baris BATAL tidak pernah dianggap duplikat.
+     * Nilai NULL tidak dipakai karena di SQL NULL tidak pernah bentrok — itu
+     * justru akan membiarkan dua antrean aktif lolos.</p>
+     */
+    @Column(name = "slot_aktif", nullable = false)
+    private long slotAktif = 0;
 
     @Column(name = "dibuat_pada", nullable = false)
     private LocalDateTime dibuatPada = LocalDateTime.now();
@@ -81,12 +102,26 @@ public class Antrean {
     public void setPasien(Pasien pasien) { this.pasien = pasien; }
     public Poli getPoli() { return poli; }
     public void setPoli(Poli poli) { this.poli = poli; }
+    public JadwalDokter getJadwal() { return jadwal; }
+    public void setJadwal(JadwalDokter jadwal) { this.jadwal = jadwal; }
+
+    /** Dokter yang melayani antrean ini (diturunkan dari sesi jadwal). */
+    @Transient
+    public Dokter getDokter() { return jadwal == null ? null : jadwal.getDokter(); }
+
+    @Transient
+    public Long getJadwalId() { return jadwal == null ? null : jadwal.getId(); }
     public LocalDate getTanggal() { return tanggal; }
     public void setTanggal(LocalDate tanggal) { this.tanggal = tanggal; }
     public String getJenisPasien() { return jenisPasien; }
     public void setJenisPasien(String jenisPasien) { this.jenisPasien = jenisPasien; }
     public Status getStatus() { return status; }
-    public void setStatus(Status status) { this.status = status; this.diperbaruiPada = LocalDateTime.now(); }
+    public void setStatus(Status status) {
+        this.status = status;
+        // Membatalkan antrean melepas slot pasien (lihat unique constraint).
+        this.slotAktif = status == Status.BATAL ? id : 0L;
+        this.diperbaruiPada = LocalDateTime.now();
+    }
     public LocalDateTime getDibuatPada() { return dibuatPada; }
     public LocalDateTime getDiperbaruiPada() { return diperbaruiPada; }
 }

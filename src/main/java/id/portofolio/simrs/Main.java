@@ -2,8 +2,8 @@ package id.portofolio.simrs;
 
 import id.portofolio.simrs.config.AbaikanUpgradeH2c;
 import id.portofolio.simrs.config.AppConfig;
-import id.portofolio.simrs.service.DataAwal;
 import id.portofolio.simrs.service.Database;
+import id.portofolio.simrs.service.Migrasi;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -14,9 +14,22 @@ import org.glassfish.jersey.grizzly2.httpserver.GrizzlyHttpServerFactory;
 public class Main {
 
     public static HttpServer start(int port, Database db, String apiKey) {
-        DataAwal.isi(db);
+        return start(port, db, apiKey, null);
+    }
+
+    /** Varian untuk uji integrasi dengan klien VClaim yang sudah disiapkan. */
+    public static HttpServer start(int port, Database db, String apiKey,
+                                   id.portofolio.simrs.config.VclaimService vclaim) {
+        return start(port, db, apiKey,
+                System.getenv().getOrDefault("JWT_SECRET", "rahasia-dev-jwt-jangan-dipakai-di-produksi"), vclaim);
+    }
+
+    public static HttpServer start(int port, Database db, String apiKey, String jwtSecret,
+                                   id.portofolio.simrs.config.VclaimService vclaim) {
+        Migrasi.isiPoliBilaKosong(db);
         URI base = URI.create("http://0.0.0.0:" + port + "/api/");
-        HttpServer server = GrizzlyHttpServerFactory.createHttpServer(base, new AppConfig(db, apiKey), false);
+        HttpServer server = GrizzlyHttpServerFactory.createHttpServer(
+                base, new AppConfig(db, apiKey, jwtSecret, vclaim), false);
         server.getListeners().forEach(l -> l.registerAddOn(new AbaikanUpgradeH2c()));
         // Halaman demo (src/main/resources/web) di "/", API tetap di "/api".
         server.getServerConfiguration().addHttpHandler(

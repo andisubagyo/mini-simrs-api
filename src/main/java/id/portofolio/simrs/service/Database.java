@@ -11,8 +11,12 @@ import java.util.function.Function;
 /**
  * Pembungkus EntityManagerFactory. Setiap operasi berjalan dalam satu transaksi;
  * jika terjadi error, transaksi di-rollback otomatis.
+ * <p>Skema database disiapkan lebih dulu oleh {@link Migrasi} dengan autoCommit
+ * aktif, karena Flyway mengelola transaksinya sendiri.</p>
  */
 public class Database implements AutoCloseable {
+
+    public static final String URL_DEFAULT = "jdbc:h2:mem:simrs;DB_CLOSE_DELAY=-1";
 
     private final EntityManagerFactory emf;
 
@@ -21,7 +25,19 @@ public class Database implements AutoCloseable {
     }
 
     public Database(Map<String, String> properties) {
-        this.emf = Persistence.createEntityManagerFactory("simrsPU", properties);
+        String url = properties.getOrDefault("jakarta.persistence.jdbc.url", URL_DEFAULT);
+        String user = properties.getOrDefault("jakarta.persistence.jdbc.user", "sa");
+        String password = properties.getOrDefault("jakarta.persistence.jdbc.password", "");
+
+        // H2 in-memory adalah mode bawaan/demo (data memang hilang saat berhenti):
+        // migrasi otomatis. Database lain dianggap nyata — hanya dimigrasi bila
+        // DB_MIGRATE=true, selain itu skema diverifikasi cocok.
+        Migrasi.jalankan(url, user, password, Migrasi.databaseNyata(url));
+
+        // Skema dikelola Flyway; Hibernate tidak boleh membuat/mengubah tabel.
+        Map<String, String> denganSkema = new HashMap<>(properties);
+        denganSkema.put("hibernate.hbm2ddl.auto", "none");
+        this.emf = Persistence.createEntityManagerFactory("simrsPU", denganSkema);
     }
 
     public <T> T tx(Function<EntityManager, T> kerja) {
@@ -47,10 +63,6 @@ public class Database implements AutoCloseable {
         putIfSet(p, "jakarta.persistence.jdbc.user", "DB_USER");
         putIfSet(p, "jakarta.persistence.jdbc.password", "DB_PASSWORD");
         putIfSet(p, "jakarta.persistence.jdbc.driver", "DB_DRIVER");
-        if (System.getenv("DB_URL") != null) {
-            // database sungguhan: jangan hapus data, cukup tambahkan tabel/kolom yang belum ada
-            p.put("hibernate.hbm2ddl.auto", "update");
-        }
         return p;
     }
 
