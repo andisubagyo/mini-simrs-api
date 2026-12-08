@@ -20,6 +20,7 @@ public class AppConfig extends ResourceConfig {
         register(ErrorMappers.Validasi.class);
         register(ErrorMappers.JsonRusak.class);
         register(ErrorMappers.JsonTidakCocok.class);
+        register(ErrorMappers.IntegritasData.class);
         register(ErrorMappers.Http.class);
         register(ErrorMappers.Umum.class);
         property(ServerProperties.BV_SEND_ERROR_IN_RESPONSE, true);
