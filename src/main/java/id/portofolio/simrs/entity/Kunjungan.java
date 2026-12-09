@@ -49,6 +49,14 @@ public class Kunjungan {
     @Column(length = 1000)
     private String catatan;
 
+    /** Penjamin pembayaran saat kunjungan dibuka (snapshot, bukan rujukan hidup). */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private PendaftaranOnline.Penjamin penjamin;
+
+    @Column(name = "nomor_polis", length = 30)
+    private String nomorPolis;
+
     @Column(nullable = false)
     private LocalDateTime mulai = LocalDateTime.now();
 
@@ -83,6 +91,10 @@ public class Kunjungan {
     public String getKeluhan() { return keluhan; }
     public String getDiagnosis() { return diagnosis; }
     public String getCatatan() { return catatan; }
+    public PendaftaranOnline.Penjamin getPenjamin() { return penjamin; }
+    public void setPenjamin(PendaftaranOnline.Penjamin penjamin) { this.penjamin = penjamin; }
+    public String getNomorPolis() { return nomorPolis; }
+    public void setNomorPolis(String nomorPolis) { this.nomorPolis = nomorPolis; }
     public LocalDateTime getMulai() { return mulai; }
     public LocalDateTime getSelesai() { return selesai; }
     public List<Resep> getResep() { return resep; }
