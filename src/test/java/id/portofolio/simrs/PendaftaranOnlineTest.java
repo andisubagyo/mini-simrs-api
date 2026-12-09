@@ -134,6 +134,8 @@ class PendaftaranOnlineTest {
         assertEquals(201, h.status(), String.valueOf(h.body()));
         kodeUtama = h.body().at("/response/kode").asText();
         assertTrue(kodeUtama.startsWith("ONL-"), kodeUtama);
+        assertTrue(kodeUtama.matches("ONL-[0-9]{6}-[A-F0-9]{8}"),
+                "kode publik harus sulit ditebak (8 heksadesimal acak): " + kodeUtama);
         assertEquals("MENUNGGU_KONFIRMASI", h.body().at("/response/status").asText());
         String mentah = h.body().toString();
         assertFalse(mentah.contains("3509011111900001"), "NIK tidak boleh tampil utuh: " + mentah);

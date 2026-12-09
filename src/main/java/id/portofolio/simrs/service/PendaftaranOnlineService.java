@@ -252,7 +252,7 @@ public class PendaftaranOnlineService {
     private static String kodeBaru(EntityManager em) {
         for (int i = 0; i < 5; i++) {
             String kode = "ONL-" + LocalDate.now().format(KODE_TGL) + "-"
-                    + UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase();
+                    + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
             Long ada = em.createQuery("select count(p) from PendaftaranOnline p where p.kode = :k", Long.class)
                     .setParameter("k", kode).getSingleResult();
             if (ada == 0) return kode;
