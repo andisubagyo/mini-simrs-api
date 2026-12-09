@@ -1,6 +1,8 @@
 package id.portofolio.simrs.service;
 
 import id.portofolio.simrs.dto.AntreanRequest;
+import id.portofolio.simrs.dto.MasterRequest.MasterPoliRequest;
+import id.portofolio.simrs.entity.AuditLog.Aksi;
 import id.portofolio.simrs.dto.RingkasanPoli;
 import id.portofolio.simrs.entity.Antrean;
 import id.portofolio.simrs.entity.Antrean.Status;
@@ -29,6 +31,52 @@ public class AntreanService {
 
     public List<Poli> semuaPoli() {
         return db.tx(em -> em.createQuery("select p from Poli p order by p.kode", Poli.class).getResultList());
+    }
+
+    public Poli tambahPoli(MasterPoliRequest req, String aktor) {
+        return db.tx(em -> {
+            String kode = req.kode() == null ? "" : req.kode().trim().toUpperCase();
+            if (!kode.matches("[A-Z]{3}")) throw ApiException.badRequest("Kode poli harus 3 huruf");
+            if (em.find(Poli.class, kode) != null) throw ApiException.conflict("Kode poli " + kode + " sudah dipakai");
+            Poli p = new Poli(kode, req.nama().trim(), req.kuotaHarian());
+            em.persist(p);
+            AuditService.catat(em, aktor, Aksi.CREATE, "poli", kode, "Poli baru: " + p.getNama());
+            return p;
+        });
+    }
+
+    public Poli ubahPoli(String kode, MasterPoliRequest req, String aktor) {
+        return db.tx(em -> {
+            Poli p = em.find(Poli.class, kode.trim().toUpperCase());
+            if (p == null) throw ApiException.notFound("Poli " + kode + " tidak ditemukan");
+            p.ubah(req.nama().trim(), req.kuotaHarian());
+            AuditService.catat(em, aktor, Aksi.UPDATE, "poli", p.getKode(), "Data poli diubah");
+            return p;
+        });
+    }
+
+    /** Poli yang masih dirujuk jadwal, antrean, atau permintaan online tidak boleh hilang. */
+    public void hapusPoli(String kode, String aktor) {
+        db.tx(em -> {
+            Poli p = em.find(Poli.class, kode.trim().toUpperCase());
+            if (p == null) throw ApiException.notFound("Poli " + kode + " tidak ditemukan");
+            List<String> pemakai = new java.util.ArrayList<>();
+            Long jadwal = em.createQuery("select count(j) from JadwalDokter j where j.poli = :p", Long.class)
+                    .setParameter("p", p).getSingleResult();
+            if (jadwal > 0) pemakai.add(jadwal + " jadwal dokter");
+            Long antrean = em.createQuery("select count(a) from Antrean a where a.poli = :p", Long.class)
+                    .setParameter("p", p).getSingleResult();
+            if (antrean > 0) pemakai.add(antrean + " antrean");
+            Long online = em.createQuery("select count(o) from PendaftaranOnline o where o.poli = :p", Long.class)
+                    .setParameter("p", p).getSingleResult();
+            if (online > 0) pemakai.add(online + " permintaan daftar online");
+            if (!pemakai.isEmpty()) {
+                throw ApiException.conflict("Poli " + p.getKode() + " masih dipakai: " + String.join(", ", pemakai));
+            }
+            em.remove(p);
+            AuditService.catat(em, aktor, Aksi.DELETE, "poli", p.getKode(), "Poli dihapus");
+            return null;
+        });
     }
 
     /**

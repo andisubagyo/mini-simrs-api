@@ -85,6 +85,16 @@ public class JadwalDokter {
 
     public int getKuota() { return kuota; }
 
+    public void ubah(Dokter dokter, Poli poli, DayOfWeek hari,
+                     LocalTime jamMulai, LocalTime jamSelesai, int kuota) {
+        this.dokter = dokter;
+        this.poli = poli;
+        this.hari = hari;
+        this.jamMulai = jamMulai;
+        this.jamSelesai = jamSelesai;
+        this.kuota = kuota;
+    }
+
     /** True bila sesi ini berlangsung pada hari tersebut. */
     public boolean berlakuPada(LocalDate tanggal) {
         return tanggal.getDayOfWeek() == hari;
