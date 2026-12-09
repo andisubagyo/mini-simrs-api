@@ -43,6 +43,18 @@ public class AuthFilter implements ContainerRequestFilter {
         this.publik.addAll(java.util.List.of(publikTambahan));
     }
 
+    /**
+     * Endpoint pendaftaran online yang publik: ajukan (POST), opsi sesi, dan cek status per kode.
+     * Daftar permintaan, konfirmasi, dan tolak tetap butuh kredensial.
+     */
+    static boolean publikMethodPath(String method, String path) {
+        final String dasar = "pendaftaran-online/";
+        if ("POST".equals(method)) return path.equals("pendaftaran-online");
+        if (!"GET".equals(method)) return false;
+        return path.equals("pendaftaran-online/opsi")
+                || (path.startsWith(dasar) && path.indexOf('/', dasar.length()) < 0);
+    }
+
     /** Path publik efektif setelah penggabungan. */
     java.util.Set<String> publik() {
         return java.util.Set.copyOf(publik);
@@ -51,7 +63,7 @@ public class AuthFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext ctx) {
         String path = ctx.getUriInfo().getPath().replaceFirst("^/+", "").replaceFirst("/+$", "");
-        if (publik.contains(path)) return;
+        if (publik.contains(path) || publikMethodPath(ctx.getMethod(), path)) return;
 
         IdentitasPetugas id = dariBearer(ctx);
         boolean mesin = id == null && String.valueOf(apiKey).equals(ctx.getHeaderString(HEADER_API_KEY));

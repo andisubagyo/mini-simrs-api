@@ -35,6 +35,16 @@ public class KunjunganService {
         if (ada != null) return ada;
 
         Kunjungan k = new Kunjungan(antrean);
+        // Snapshot penjamin: dari permintaan online bila ada, selain itu diturunkan dari jenis pasien.
+        var online = PendaftaranOnlineService.cariUntukAntrean(em, antrean);
+        if (online.isPresent()) {
+            k.setPenjamin(online.get().getPenjamin());
+            k.setNomorPolis(online.get().getNomorPolis());
+        } else {
+            k.setPenjamin("JKN".equals(antrean.getJenisPasien())
+                    ? id.portofolio.simrs.entity.PendaftaranOnline.Penjamin.BPJS
+                    : id.portofolio.simrs.entity.PendaftaranOnline.Penjamin.TUNAI);
+        }
         em.persist(k);
         return k;
     }

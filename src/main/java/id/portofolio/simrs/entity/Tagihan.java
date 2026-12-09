@@ -51,6 +51,10 @@ public class Tagihan {
     public LocalDateTime getDibayarPada() { return dibayarPada; }
     public LocalDateTime getDibuatPada() { return dibuatPada; }
     public String getKodeBooking() { return kunjungan.getKodeBooking(); }
+
+    /** Diturunkan dari kunjungan; null bila belum tercatat. */
+    @Transient public PendaftaranOnline.Penjamin getPenjamin() { return kunjungan.getPenjamin(); }
+    @Transient public String getNomorPolis() { return kunjungan.getNomorPolis(); }
     public List<TagihanItem> getItem() { return item; }
 
     /** Total rupiah seluruh baris biaya. */
