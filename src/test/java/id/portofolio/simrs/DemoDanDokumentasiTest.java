@@ -98,6 +98,23 @@ class DemoDanDokumentasiTest {
     }
 
     @Test
+    void halamanDemoMemuatDaftarOnlineJadwalDokterDanPanelPetugas() throws Exception {
+        Hasil h = get("/", false);
+        assertEquals(200, h.status());
+        for (String penanda : new String[] {
+                "Daftar Online", "Jadwal Dokter", "Permintaan Daftar Online", "Penjamin"}) {
+            assertTrue(h.body().contains(penanda), "halaman demo harus memuat " + penanda);
+        }
+    }
+
+    @Test
+    void openApiMendokumentasikanPendaftaranOnline() throws Exception {
+        JsonNode paths = get("/api/openapi.json", false).json().at("/paths");
+        assertTrue(paths.has("/pendaftaran-online"), "pendaftaran-online harus terdokumentasi");
+        assertTrue(paths.has("/pendaftaran-online/{kode}/konfirmasi"), "konfirmasi harus terdokumentasi");
+    }
+
+    @Test
     void endpointDataTetapTerkunciSetelahPathPublikDitambah() throws Exception {
         assertEquals(401, get("/api/pasien", false).status());
         assertEquals(401, get("/api/antrean", false).status());

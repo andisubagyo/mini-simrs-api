@@ -17,15 +17,29 @@ public class PasienService {
     }
 
     public Pasien tambah(PasienRequest req) {
-        return db.tx(em -> {
-            cekDuplikat(em, req, null);
-            Pasien p = new Pasien();
-            isi(p, req);
-            em.persist(p);
-            em.flush(); // agar id terisi untuk membentuk nomor RM
-            p.setNoRm(String.format("RM-%06d", p.getId()));
-            return p;
-        });
+        return db.tx(em -> tambahDalamTransaksi(em, req));
+    }
+
+    /** Sama dengan {@link #tambah} tetapi memakai transaksi pemanggil (agar atomik). */
+    public Pasien tambahDalamTransaksi(EntityManager em, PasienRequest req) {
+        cekDuplikat(em, req, null);
+        Pasien p = new Pasien();
+        isi(p, req);
+        em.persist(p);
+        em.flush(); // agar id terisi untuk membentuk nomor RM
+        p.setNoRm(String.format("RM-%06d", p.getId()));
+        return p;
+    }
+
+    public static Optional<Pasien> cariBerdasarkanNik(EntityManager em, String nik) {
+        return em.createQuery("select p from Pasien p where p.nik = :n", Pasien.class)
+                .setParameter("n", nik).getResultStream().findFirst();
+    }
+
+    public static Optional<Pasien> cariBerdasarkanBpjs(EntityManager em, String bpjs) {
+        if (bpjs == null || bpjs.isBlank()) return Optional.empty();
+        return em.createQuery("select p from Pasien p where p.noBpjs = :b", Pasien.class)
+                .setParameter("b", bpjs).getResultStream().findFirst();
     }
 
     public Pasien ubah(String noRm, PasienRequest req) {

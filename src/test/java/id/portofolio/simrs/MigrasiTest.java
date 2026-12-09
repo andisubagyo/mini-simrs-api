@@ -47,6 +47,26 @@ class MigrasiTest {
     }
 
     @Test
+    void skemaPendaftaranOnlineDanPenjaminAda() throws Exception {
+        try (Database db = new Database(Map.of("jakarta.persistence.jdbc.url", URL))) { db.tx(em -> null); }
+        try (Connection c = DriverManager.getConnection(URL, "sa", "");
+             ResultSet r = c.getMetaData().getColumns(null, null, "PENDAFTARAN_ONLINE", "%")) {
+            java.util.Set<String> kolom = new java.util.HashSet<>();
+            while (r.next()) kolom.add(r.getString("COLUMN_NAME").toLowerCase());
+            assertTrue(kolom.containsAll(java.util.List.of(
+                    "kode", "nik", "no_bpjs", "penjamin", "status", "slot_pending", "antrean_id")),
+                    "kolom pendaftaran_online tidak lengkap: " + kolom);
+        }
+        try (Connection c = DriverManager.getConnection(URL, "sa", "");
+             ResultSet r = c.getMetaData().getColumns(null, null, "KUNJUNGAN", "%")) {
+            java.util.Set<String> kolom = new java.util.HashSet<>();
+            while (r.next()) kolom.add(r.getString("COLUMN_NAME").toLowerCase());
+            assertTrue(kolom.containsAll(java.util.List.of("penjamin", "nomor_polis")),
+                    "kolom kunjungan tidak lengkap: " + kolom);
+        }
+    }
+
+    @Test
     void indeksUnikSlotAktifMenolakDuaAntreanSamaAktif() throws Exception {
         // Membuktikan constraint ada di skema nyata, bukan hanya di anotasi.
         try (Database db = new Database(Map.of("jakarta.persistence.jdbc.url", URL))) {

@@ -157,4 +157,43 @@ class TagihanTest {
     void tagihanButuhKunjungan() throws Exception {
         assertEquals(404, kirim("GET", "/antrean/tidak-ada/kunjungan/tagihan", null, tokenPendaftaran).status());
     }
+
+    private String layani(String kode) throws Exception {
+        kirim("PATCH", "/antrean/" + kode + "/status", "{\"status\":\"DIPANGGIL\"}", tokenDokter);
+        kirim("PATCH", "/antrean/" + kode + "/status", "{\"status\":\"DILAYANI\"}", tokenDokter);
+        return kode;
+    }
+
+    @Test @Order(9)
+    void tagihanMenampilkanPenjaminTurunanDariJenisPasien() throws Exception {
+        assertEquals("TUNAI", kirim("GET", "/antrean/" + kodeBooking + "/kunjungan/tagihan", null,
+                tokenPendaftaran).body().at("/response/penjamin").asText(), "antrean UMUM berpenjamin TUNAI");
+
+        String noRm = kirim("POST", "/pasien", """
+                {"nik":"3509010303900002","noBpjs":"0003030303030","nama":"Pasien JKN Tagihan",
+                 "jenisKelamin":"L","tanggalLahir":"1980-01-01"}""", tokenPendaftaran)
+                .body().at("/response/noRm").asText();
+        String kode = kirim("POST", "/antrean", """
+                {"noRm":"%s","kodePoli":"UMU","tanggal":"%s","jenisPasien":"JKN"}"""
+                .formatted(noRm, HARI_INI), tokenPendaftaran).body().at("/response/kodeBooking").asText();
+        layani(kode);
+        assertEquals("BPJS", kirim("GET", "/antrean/" + kode + "/kunjungan/tagihan", null,
+                tokenPendaftaran).body().at("/response/penjamin").asText());
+    }
+
+    @Test @Order(10)
+    void tagihanMenampilkanAsuransiDanNomorPolisDariPendaftaranOnline() throws Exception {
+        Hasil aj = kirim("POST", "/pendaftaran-online", """
+                {"nama":"Pasien Asuransi","nik":"3509010303900003","jenisKelamin":"P","tanggalLahir":"1990-02-02",
+                 "kodePoli":"UMU","tanggal":"%s","keluhan":"Kontrol","penjamin":"ASURANSI","nomorPolis":"POL-777"}"""
+                .formatted(HARI_INI), null);
+        assertEquals(201, aj.status(), String.valueOf(aj.body()));
+        Hasil k = kirim("POST", "/pendaftaran-online/" + aj.body().at("/response/kode").asText() + "/konfirmasi",
+                "{}", tokenPendaftaran);
+        assertEquals(201, k.status(), String.valueOf(k.body()));
+        String kode = layani(k.body().at("/response/kodeBooking").asText());
+        Hasil t = kirim("GET", "/antrean/" + kode + "/kunjungan/tagihan", null, tokenPendaftaran);
+        assertEquals("ASURANSI", t.body().at("/response/penjamin").asText(), String.valueOf(t.body()));
+        assertEquals("POL-777", t.body().at("/response/nomorPolis").asText());
+    }
 }

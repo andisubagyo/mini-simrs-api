@@ -95,9 +95,12 @@ class JadwalDokterTest {
         Hasil jadwal = kirim("GET", "/jadwal?tanggal=" + SENIN, null, token);
         assertEquals(200, jadwal.status());
         assertTrue(jadwal.body().get("response").size() > 0, "harus ada jadwal pada hari Senin");
-        jadwalSesi = jadwal.body().at("/response/0/id").asText();
-        assertEquals("SENIN", jadwal.body().at("/response/0/hari").asText(),
-                "nama hari ditampilkan dalam bahasa Indonesia: " + jadwal.body());
+        for (JsonNode n : jadwal.body().get("response")) {
+            assertEquals("SENIN", n.get("hari").asText(),
+                    "nama hari ditampilkan dalam bahasa Indonesia: " + jadwal.body());
+            if (n.at("/poli/kode").asText().equals("INT")) jadwalSesi = n.get("id").asText();
+        }
+        assertNotNull(jadwalSesi, "sesi INT hari Senin harus ada");
     }
 
     @Test @Order(2)
@@ -145,6 +148,7 @@ class JadwalDokterTest {
             if (n.get("kuota").asInt() <= 2) sesiKecil = n;
         }
         assertNotNull(sesiKecil, "data awal harus punya sesi berkuota kecil untuk diuji");
+        assertEquals("ANA", sesiKecil.at("/poli/kode").asText(), "hanya ANA yang berkuota kecil di hari Senin");
 
         String kodePoli = sesiKecil.get("poli").get("kode").asText();
         String jadwalId = sesiKecil.get("id").asText();

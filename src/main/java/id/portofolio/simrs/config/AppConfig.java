@@ -5,10 +5,12 @@ import id.portofolio.simrs.resource.BpjsResource;
 import id.portofolio.simrs.resource.FhirResource;
 import id.portofolio.simrs.resource.JadwalResource;
 import id.portofolio.simrs.resource.PasienResource;
+import id.portofolio.simrs.resource.PendaftaranOnlineResource;
 import id.portofolio.simrs.resource.PoliResource;
 import id.portofolio.simrs.service.AntreanService;
 import id.portofolio.simrs.service.AuditService;
 import id.portofolio.simrs.service.Database;
+import id.portofolio.simrs.service.PendaftaranOnlineService;
 import id.portofolio.simrs.service.JadwalService;
 import id.portofolio.simrs.service.KunjunganService;
 import id.portofolio.simrs.service.PasienService;
@@ -56,7 +58,7 @@ public class AppConfig extends ResourceConfig {
         // Spesifikasi OpenAPI dibangkitkan dari resource di atas (tanpa kelas ini sendiri).
         register(new OpenApiConfig(java.util.List.of(
                 PasienResource.class, AntreanResource.class, FhirResource.class,
-                BpjsResource.class, PoliResource.class, JadwalResource.class,
+                BpjsResource.class, PoliResource.class, JadwalResource.class, PendaftaranOnlineResource.class,
                 StatusResource.class, AuthResource.class, AuditResource.class, OpenApiConfig.class)));
 
         AuthResource.TokenService token = new AuthResource.TokenService(jwtSecret, 8 * 3600);
@@ -83,6 +85,7 @@ public class AppConfig extends ResourceConfig {
                 bindAsContract(PetugasService.class).in(Singleton.class);
                 bindAsContract(Idempotensi.class).in(Singleton.class);
                 bindAsContract(JadwalService.class).in(Singleton.class);
+                bindAsContract(PendaftaranOnlineService.class).in(Singleton.class);
                 bindAsContract(KunjunganService.class).in(Singleton.class);
                 bindAsContract(TagihanService.class).in(Singleton.class);
                 bind(vclaimDipasang).to(VclaimService.class);

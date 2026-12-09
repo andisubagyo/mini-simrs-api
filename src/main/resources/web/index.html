@@ -38,6 +38,10 @@
   .status { font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; background:#e8eeee; white-space:nowrap; }
   .DIPANGGIL { background:#fdeac2; } .DILAYANI { background:#cfe3fb; } .SELESAI { background:#cdeed6; } .BATAL { background:#f6d5cf; }
   .LUNAS { background:#cdeed6; } .BELUM_DIBAYAR { background:#fdeac2; }
+  .MENUNGGU_KONFIRMASI { background:#fdeac2; } .DIKONFIRMASI { background:#cdeed6; } .DITOLAK { background:#f6d5cf; }
+  header button.daftar-online { background:#fff; color:var(--utama); font-weight:600; border-color:#fff; }
+  textarea { font:inherit; padding:7px 10px; border:1px solid var(--garis); border-radius:6px; width:100%; margin-top:3px; }
+  .peringatan { font-size:12px; color:var(--redup); background:#fff8e6; border:1px solid #f0d99a; border-radius:6px; padding:6px 10px; margin:0 0 12px; }
   #pesan { position:fixed; right:20px; bottom:20px; max-width:420px; padding:12px 16px; border-radius:8px; background:var(--utama); color:#fff; z-index:10; }
   #pesan.gagal { background:var(--bahaya); }
   .kosong { color:var(--redup); font-size:13px; }
@@ -68,6 +72,7 @@
     <h1>Mini SIMRS</h1>
     <small>Pendaftaran pasien, jadwal dokter, dan kunjungan poli rawat jalan · <a href="docs/">Dokumentasi API</a></small>
   </div>
+  <button type="button" id="bukaOnline" class="daftar-online">Daftar Online</button>
   <form id="formLogin" class="baris">
     <input id="username" placeholder="Username" value="pendaftaran" autocomplete="username">
     <input id="password" type="password" placeholder="Kata sandi" value="pendaftaran123" autocomplete="current-password">
@@ -106,6 +111,17 @@
       </form>
     </section>
 
+    <section id="seksiJadwal" hidden>
+      <h2>Jadwal Dokter</h2>
+      <label class="f">Dokter <select id="pilihDokter"></select></label>
+      <div class="gulir">
+        <table>
+          <thead><tr><th>Hari</th><th>Jam</th><th>Poli</th><th>Kuota</th></tr></thead>
+          <tbody id="jadwalDokter"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section id="seksiRiwayat">
       <h2>3. Riwayat Pasien</h2>
       <div class="baris" style="align-items:flex-end">
@@ -132,6 +148,15 @@
         </table>
       </div>
     </section>
+    <section id="seksiPermintaan" hidden>
+      <h2>Permintaan Daftar Online</h2>
+      <div class="gulir">
+        <table>
+          <thead><tr><th>Kode</th><th>Pasien</th><th>Poli / Sesi</th><th>Tanggal</th><th>Penjamin</th><th>Aksi</th></tr></thead>
+          <tbody id="permintaan"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -150,6 +175,55 @@
     <button role="tab" data-tab="fhir">FHIR</button>
   </div>
   <div class="isi-dialog" id="isiDetail"></div>
+</dialog>
+
+<dialog id="daftarOnline" aria-labelledby="judulOnline">
+  <div class="kepala-dialog">
+    <div>
+      <h2 id="judulOnline">Daftar Online</h2>
+      <p>Ajukan kunjungan tanpa login. Petugas akan mengonfirmasi permintaan Anda.</p>
+    </div>
+    <button class="tutup" id="tutupOnline" aria-label="Tutup">×</button>
+  </div>
+  <div class="isi-dialog">
+    <p class="peringatan">Demo: jangan masukkan data pasien yang sebenarnya. Nama dokter dan data lain bersifat fiktif.</p>
+    <form id="formOnline" novalidate>
+      <label class="f">Poli <select name="kodePoli"></select></label>
+      <label class="f">Sesi (tanggal, jam, dokter) <select name="sesi"></select></label>
+      <label class="f">Nama <input name="nama"></label>
+      <label class="f">NIK (16 digit) <input name="nik" inputmode="numeric"></label>
+      <label class="f">Jenis kelamin <select name="jenisKelamin"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
+      <label class="f">Tanggal lahir <input name="tanggalLahir" type="date"></label>
+      <label class="f">No. HP <input name="noHp" inputmode="tel"></label>
+      <label class="f">Keluhan <textarea name="keluhan" rows="2"></textarea></label>
+      <label class="f">Penjamin
+        <select name="penjamin"><option value="TUNAI">Tunai / umum</option><option value="BPJS">BPJS (JKN)</option><option value="ASURANSI">Asuransi</option></select>
+      </label>
+      <label class="f" id="labelBpjs" hidden>No. BPJS (13 digit) <input name="noBpjs" inputmode="numeric"></label>
+      <label class="f" id="labelPolis" hidden>Nomor polis asuransi <input name="nomorPolis"></label>
+      <div class="baris"><button class="utama">Ajukan pendaftaran</button></div>
+    </form>
+    <div id="hasilOnline"></div>
+    <h3>Cek status permintaan</h3>
+    <form id="formCek" class="baris">
+      <input name="kode" placeholder="Kode, mis. ONL-261209-AB12CD34" aria-label="Kode permintaan" style="flex:1">
+      <button>Cek</button>
+    </form>
+    <div id="hasilCek"></div>
+  </div>
+</dialog>
+
+<dialog id="dialogTolak" aria-labelledby="judulTolak">
+  <div class="kepala-dialog">
+    <div><h2 id="judulTolak">Tolak Permintaan</h2><p id="subTolak"></p></div>
+    <button class="tutup" id="tutupTolak" aria-label="Tutup">×</button>
+  </div>
+  <div class="isi-dialog">
+    <form id="formTolak">
+      <label class="f">Alasan penolakan <input name="alasan"></label>
+      <div class="baris"><button class="utama">Tolak permintaan</button></div>
+    </form>
+  </div>
 </dialog>
 
 <div id="pesan" role="status" hidden></div>
@@ -186,7 +260,8 @@
     lihatFhir: boleh('ADMIN', 'PENDAFTARAN', 'DOKTER', 'PERAWAT'),
     tambahPasien: boleh(...ADMINISTRASI),
     ambilAntrean: boleh(...ADMINISTRASI),
-    daftarPasien: boleh('ADMIN', 'PENDAFTARAN', 'DOKTER', 'PERAWAT', 'MANAJEMEN')
+    daftarPasien: boleh('ADMIN', 'PENDAFTARAN', 'DOKTER', 'PERAWAT', 'MANAJEMEN'),
+    kelolaPermintaan: boleh(...ADMINISTRASI)
   });
   let PETA_BOLEH = petaBoleh();
 
@@ -267,6 +342,8 @@
     $('seksiPasien').hidden = !token || !PETA_BOLEH.tambahPasien;
     $('seksiAntrean').hidden = !token || !PETA_BOLEH.ambilAntrean;
     $('seksiRiwayat').hidden = !token || !PETA_BOLEH.riwayat;
+    $('seksiJadwal').hidden = !token;
+    $('seksiPermintaan').hidden = !token || !PETA_BOLEH.kelolaPermintaan;
     if (token) {
       $('siapa').textContent = '🔓 ' + (sessionStorage.getItem('simrs-nama') || 'Masuk')
         + ' (' + peran + ')';
@@ -310,6 +387,62 @@
     if (!antrean.length) {
       barisKosong($('papan'), 6, 'Belum ada antrean. Daftarkan pasien, lalu ambil nomor.');
     }
+    if (PETA_BOLEH.kelolaPermintaan) await muatPermintaan().catch(() => {});
+  }
+
+  /* ---------- Permintaan daftar online (petugas) ---------- */
+
+  let kodeTolak = '';
+
+  async function muatPermintaan() {
+    const daftar = await api('/pendaftaran-online?status=MENUNGGU_KONFIRMASI');
+    const tbody = $('permintaan');
+    tbody.replaceChildren();
+    for (const p of daftar) {
+      const tr = el('tr'), aksi = el('td'), tombol = el('div', null, 'baris');
+      const bKonfirmasi = el('button', 'Konfirmasi', 'utama');
+      bKonfirmasi.onclick = () => jalankan(async () => {
+        const a = await api(`/pendaftaran-online/${p.kode}/konfirmasi`, 'POST', {});
+        pesan(`Dikonfirmasi: ${a.pasien.nama} → ${a.nomorAntrean} (${a.kodeBooking})`);
+      });
+      const bTolak = el('button', 'Tolak', 'bahaya');
+      bTolak.onclick = () => {
+        kodeTolak = p.kode;
+        $('subTolak').textContent = `${p.kode} · ${p.nama}`;
+        $('formTolak').reset();
+        $('dialogTolak').showModal();
+      };
+      tombol.append(bKonfirmasi, bTolak);
+      aksi.append(tombol);
+      const sesi = [p.poli.nama, p.jadwal ? `${p.jadwal.dokter.nama} ${p.jadwal.jam}` : null].filter(Boolean).join(' · ');
+      tr.append(el('td', p.kode), el('td', p.nama), el('td', sesi), el('td', p.tanggal),
+        el('td', p.penjamin + (p.nomorPolis ? ' · ' + p.nomorPolis : '')), aksi);
+      tbody.append(tr);
+    }
+    if (!daftar.length) barisKosong(tbody, 6, 'Tidak ada permintaan yang menunggu konfirmasi.');
+  }
+
+  /* ---------- Jadwal dokter ---------- */
+
+  async function muatDokter() {
+    const dokter = await api('/dokter');
+    const sel = $('pilihDokter'), terpilih = sel.value;
+    sel.replaceChildren(...dokter.map(d => new Option(`${d.nama} (${d.spesialisasi || '-'})`, d.kodeDokter)));
+    if (terpilih) sel.value = terpilih;
+    await muatJadwalDokter();
+  }
+
+  async function muatJadwalDokter() {
+    const tbody = $('jadwalDokter');
+    tbody.replaceChildren();
+    if (!$('pilihDokter').value) { barisKosong(tbody, 4, 'Belum ada dokter.'); return; }
+    const sesi = await api(`/dokter/${$('pilihDokter').value}/jadwal`);
+    for (const s of sesi) {
+      const tr = el('tr');
+      tr.append(el('td', s.hari), el('td', s.jam), el('td', s.poli.nama), el('td', s.kuota));
+      tbody.append(tr);
+    }
+    if (!sesi.length) barisKosong(tbody, 4, 'Dokter ini belum punya jadwal.');
   }
 
   /**
@@ -567,6 +700,7 @@
     status.append(el('span', t.status, 'status ' + t.status), document.createTextNode(' · total '));
     status.append(el('span', rupiah(t.total), 'total'));
     kotak.append(status);
+    kotak.append(el('p', 'Penjamin: ' + (t.penjamin || '-') + (t.nomorPolis ? ' · polis ' + t.nomorPolis : '')));
 
     if (!t.item || !t.item.length) kotak.append(el('p', 'Belum ada baris biaya.', 'kosong'));
     else {
@@ -694,6 +828,7 @@
       terapkanPeran();
       // Riwayat butuh daftar pasien yang dimuat oleh muatPilihan, jadi muat untuk semua peran.
       await muatPilihan(formAntrean.noRm.value);
+      await muatDokter();
       if (PETA_BOLEH.riwayat) await muatRiwayat();
       pesan(`Masuk sebagai ${data.response.petugas.nama} (${peran})`);
     });
@@ -710,9 +845,114 @@
     for (const k in isi) formPasien.elements[k].value = isi[k];
   };
 
+  /* ---------- Daftar online (publik, tanpa login) ---------- */
+
+  const formOnline = $('formOnline');
+  let opsiOnline = [];
+
+  /** Panggilan tanpa Authorization: form ini harus berfungsi sebelum login. */
+  async function apiPublik(path, method = 'GET', body) {
+    const r = await fetch('api' + path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.metadata.message);
+    return data.response;
+  }
+
+  function isiSesiOnline() {
+    const kode = formOnline.kodePoli.value;
+    const cocok = opsiOnline.map((o, i) => [o, i]).filter(([o]) => o.kodePoli === kode);
+    formOnline.sesi.replaceChildren(...cocok.map(([o, i]) => new Option(
+      [o.tanggal, o.hari, o.jam, o.namaDokter].filter(Boolean).join(' · ') + ` (kuota ${o.kuota})`, i)));
+  }
+
+  function tampilStatusOnline(tujuan, r, baru) {
+    const kotak = el('div');
+    const p = el('p');
+    p.append(document.createTextNode((baru ? 'Permintaan terkirim. Kode: ' : 'Kode: ')), el('b', r.kode),
+      document.createTextNode(' · '), el('span', r.status, 'status ' + r.status));
+    kotak.append(p);
+    kotak.append(el('p', [r.poli, r.dokter, r.tanggal, r.jam].filter(Boolean).join(' · '), 'kosong'));
+    if (r.nomorAntrean) kotak.append(el('p', 'Nomor antrean: ' + r.nomorAntrean));
+    if (r.alasanTolak) kotak.append(el('p', 'Alasan penolakan: ' + r.alasanTolak));
+    if (baru) kotak.append(el('p', 'Simpan kode ini untuk mengecek status. Petugas akan mengonfirmasi permintaan.', 'kosong'));
+    tujuan.replaceChildren(kotak);
+  }
+
+  $('bukaOnline').onclick = async () => {
+    try {
+      $('hasilOnline').replaceChildren();
+      if (!opsiOnline.length) opsiOnline = await apiPublik('/pendaftaran-online/opsi');
+      const poli = new Map();
+      opsiOnline.forEach(o => poli.set(o.kodePoli, o.namaPoli));
+      formOnline.kodePoli.replaceChildren(...[...poli].map(([k, n]) => new Option(n, k)));
+      isiSesiOnline();
+      $('daftarOnline').showModal();
+    } catch (e) {
+      pesan(e.message, true);
+    }
+  };
+  $('tutupOnline').onclick = () => $('daftarOnline').close();
+  formOnline.kodePoli.onchange = isiSesiOnline;
+  formOnline.penjamin.onchange = () => {
+    $('labelBpjs').hidden = formOnline.penjamin.value !== 'BPJS';
+    $('labelPolis').hidden = formOnline.penjamin.value !== 'ASURANSI';
+  };
+
+  formOnline.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const f = Object.fromEntries(new FormData(formOnline));
+      const o = opsiOnline[Number(f.sesi)];
+      if (!o) throw new Error('Pilih poli dan sesi terlebih dahulu');
+      const r = await apiPublik('/pendaftaran-online', 'POST', {
+        nama: f.nama.trim(), nik: f.nik.trim(), noBpjs: f.penjamin === 'BPJS' ? (f.noBpjs.trim() || null) : null,
+        noHp: f.noHp.trim() || null, jenisKelamin: f.jenisKelamin, tanggalLahir: f.tanggalLahir || null,
+        kodePoli: o.kodePoli, jadwalId: o.jadwalId, tanggal: o.tanggal, keluhan: f.keluhan.trim(),
+        penjamin: f.penjamin, nomorPolis: f.penjamin === 'ASURANSI' ? (f.nomorPolis.trim() || null) : null
+      });
+      tampilStatusOnline($('hasilOnline'), r, true);
+      $('formCek').kode.value = r.kode;
+      formOnline.reset();
+      isiSesiOnline();
+      formOnline.penjamin.onchange();
+    } catch (err) {
+      pesan(err.message, true);
+    }
+  };
+
+  $('formCek').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const kode = $('formCek').kode.value.trim();
+      if (!kode) throw new Error('Isi kode permintaan');
+      tampilStatusOnline($('hasilCek'), await apiPublik('/pendaftaran-online/' + encodeURIComponent(kode)), false);
+    } catch (err) {
+      $('hasilCek').replaceChildren();
+      pesan(err.message, true);
+    }
+  };
+
+  $('tutupTolak').onclick = () => $('dialogTolak').close();
+  $('formTolak').onsubmit = e => {
+    e.preventDefault();
+    const alasan = $('formTolak').alasan.value.trim();
+    jalankan(async () => {
+      await api(`/pendaftaran-online/${kodeTolak}/tolak`, 'POST', { alasan });
+      $('dialogTolak').close();
+      pesan(`Permintaan ${kodeTolak} ditolak`);
+    });
+  };
+  $('pilihDokter').onchange = () => muatJadwalDokter().catch(e => pesan(e.message, true));
+
+  formOnline.penjamin.onchange();
   tampilSiapa();
   terapkanPeran();
   if (token) {
+    jalankan(muatDokter);
     jalankan(() => muatPilihan(formAntrean.noRm.value));
     if (PETA_BOLEH.riwayat) {
       jalankan(() => muatRiwayat());

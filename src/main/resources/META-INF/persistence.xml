@@ -15,6 +15,7 @@
         <class>id.portofolio.simrs.entity.Resep</class>
         <class>id.portofolio.simrs.entity.Tagihan</class>
         <class>id.portofolio.simrs.entity.TagihanItem</class>
+        <class>id.portofolio.simrs.entity.PendaftaranOnline</class>
         <properties>
             <!-- Default: H2 in-memory. Bisa diganti MySQL/PostgreSQL lewat environment variable (lihat README) -->
             <property name="jakarta.persistence.jdbc.driver" value="org.h2.Driver"/>

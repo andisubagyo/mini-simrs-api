@@ -1,6 +1,8 @@
 package id.portofolio.simrs.service;
 
 import id.portofolio.simrs.dto.AntreanRequest;
+import id.portofolio.simrs.dto.MasterRequest.MasterPoliRequest;
+import id.portofolio.simrs.entity.AuditLog.Aksi;
 import id.portofolio.simrs.dto.RingkasanPoli;
 import id.portofolio.simrs.entity.Antrean;
 import id.portofolio.simrs.entity.Antrean.Status;
@@ -31,6 +33,52 @@ public class AntreanService {
         return db.tx(em -> em.createQuery("select p from Poli p order by p.kode", Poli.class).getResultList());
     }
 
+    public Poli tambahPoli(MasterPoliRequest req, String aktor) {
+        return db.tx(em -> {
+            String kode = req.kode() == null ? "" : req.kode().trim().toUpperCase();
+            if (!kode.matches("[A-Z]{3}")) throw ApiException.badRequest("Kode poli harus 3 huruf");
+            if (em.find(Poli.class, kode) != null) throw ApiException.conflict("Kode poli " + kode + " sudah dipakai");
+            Poli p = new Poli(kode, req.nama().trim(), req.kuotaHarian());
+            em.persist(p);
+            AuditService.catat(em, aktor, Aksi.CREATE, "poli", kode, "Poli baru: " + p.getNama());
+            return p;
+        });
+    }
+
+    public Poli ubahPoli(String kode, MasterPoliRequest req, String aktor) {
+        return db.tx(em -> {
+            Poli p = em.find(Poli.class, kode.trim().toUpperCase());
+            if (p == null) throw ApiException.notFound("Poli " + kode + " tidak ditemukan");
+            p.ubah(req.nama().trim(), req.kuotaHarian());
+            AuditService.catat(em, aktor, Aksi.UPDATE, "poli", p.getKode(), "Data poli diubah");
+            return p;
+        });
+    }
+
+    /** Poli yang masih dirujuk jadwal, antrean, atau permintaan online tidak boleh hilang. */
+    public void hapusPoli(String kode, String aktor) {
+        db.tx(em -> {
+            Poli p = em.find(Poli.class, kode.trim().toUpperCase());
+            if (p == null) throw ApiException.notFound("Poli " + kode + " tidak ditemukan");
+            List<String> pemakai = new java.util.ArrayList<>();
+            Long jadwal = em.createQuery("select count(j) from JadwalDokter j where j.poli = :p", Long.class)
+                    .setParameter("p", p).getSingleResult();
+            if (jadwal > 0) pemakai.add(jadwal + " jadwal dokter");
+            Long antrean = em.createQuery("select count(a) from Antrean a where a.poli = :p", Long.class)
+                    .setParameter("p", p).getSingleResult();
+            if (antrean > 0) pemakai.add(antrean + " antrean");
+            Long online = em.createQuery("select count(o) from PendaftaranOnline o where o.poli = :p", Long.class)
+                    .setParameter("p", p).getSingleResult();
+            if (online > 0) pemakai.add(online + " permintaan daftar online");
+            if (!pemakai.isEmpty()) {
+                throw ApiException.conflict("Poli " + p.getKode() + " masih dipakai: " + String.join(", ", pemakai));
+            }
+            em.remove(p);
+            AuditService.catat(em, aktor, Aksi.DELETE, "poli", p.getKode(), "Poli dihapus");
+            return null;
+        });
+    }
+
     /**
      * Ambil nomor antrean. Aturan bisnis:
      * 1. Pasien & poli harus ada.
@@ -43,66 +91,69 @@ public class AntreanService {
      * tidak mendapat nomor antrean yang sama.
      */
     public Antrean ambilNomor(AntreanRequest req) {
-        return db.tx(em -> {
-            Pasien pasien = PasienService.cariWajib(em, req.noRm());
-            Poli poli = em.find(Poli.class, req.kodePoli().toUpperCase(), LockModeType.PESSIMISTIC_WRITE);
-            if (poli == null) throw ApiException.notFound("Poli " + req.kodePoli() + " tidak ditemukan");
+        return db.tx(em -> ambilNomor(em, req));
+    }
 
-            JadwalDokter jadwal = tentukanJadwal(em, req, poli);
+    /** Sama dengan {@link #ambilNomor(AntreanRequest)} tetapi memakai transaksi pemanggil (agar atomik). */
+    public Antrean ambilNomor(EntityManager em, AntreanRequest req) {
+        Pasien pasien = PasienService.cariWajib(em, req.noRm());
+        Poli poli = em.find(Poli.class, req.kodePoli().toUpperCase(), LockModeType.PESSIMISTIC_WRITE);
+        if (poli == null) throw ApiException.notFound("Poli " + req.kodePoli() + " tidak ditemukan");
 
-            if ("JKN".equals(req.jenisPasien()) && pasien.getNoBpjs() == null) {
-                throw ApiException.badRequest("Pasien JKN wajib memiliki nomor BPJS");
-            }
+        JadwalDokter jadwal = tentukanJadwal(em, req, poli);
 
-            Long sudahAda = em.createQuery("""
+        if ("JKN".equals(req.jenisPasien()) && pasien.getNoBpjs() == null) {
+            throw ApiException.badRequest("Pasien JKN wajib memiliki nomor BPJS");
+        }
+
+        Long sudahAda = em.createQuery("""
+                select count(a) from Antrean a
+                where a.pasien = :ps and a.poli = :pl and a.tanggal = :t and a.status <> :batal""", Long.class)
+                .setParameter("ps", pasien).setParameter("pl", poli)
+                .setParameter("t", req.tanggal()).setParameter("batal", Status.BATAL)
+                .getSingleResult();
+        if (sudahAda > 0) {
+            throw ApiException.conflict("Pasien sudah terdaftar di " + poli.getNama() + " pada tanggal tersebut");
+        }
+
+        if (jadwal != null) {
+            Long diSesi = em.createQuery("""
                     select count(a) from Antrean a
-                    where a.pasien = :ps and a.poli = :pl and a.tanggal = :t and a.status <> :batal""", Long.class)
-                    .setParameter("ps", pasien).setParameter("pl", poli)
-                    .setParameter("t", req.tanggal()).setParameter("batal", Status.BATAL)
-                    .getSingleResult();
-            if (sudahAda > 0) {
-                throw ApiException.conflict("Pasien sudah terdaftar di " + poli.getNama() + " pada tanggal tersebut");
-            }
-
-            if (jadwal != null) {
-                Long diSesi = em.createQuery("""
-                        select count(a) from Antrean a
-                        where a.jadwal = :j and a.tanggal = :t and a.status <> :batal""", Long.class)
-                        .setParameter("j", jadwal).setParameter("t", req.tanggal())
-                        .setParameter("batal", Status.BATAL).getSingleResult();
-                if (diSesi >= jadwal.getKuota()) {
-                    throw ApiException.conflict("Kuota sesi " + jadwal.getDokter().getNama()
-                            + " (" + jadwal.getJam() + ") sudah penuh");
-                }
-            }
-
-            Long terpakai = em.createQuery("""
-                    select count(a) from Antrean a
-                    where a.poli = :pl and a.tanggal = :t and a.status <> :batal""", Long.class)
-                    .setParameter("pl", poli).setParameter("t", req.tanggal())
+                    where a.jadwal = :j and a.tanggal = :t and a.status <> :batal""", Long.class)
+                    .setParameter("j", jadwal).setParameter("t", req.tanggal())
                     .setParameter("batal", Status.BATAL).getSingleResult();
-            if (terpakai >= poli.getKuotaHarian()) {
-                throw ApiException.conflict("Kuota " + poli.getNama() + " pada tanggal tersebut sudah penuh");
+            if (diSesi >= jadwal.getKuota()) {
+                throw ApiException.conflict("Kuota sesi " + jadwal.getDokter().getNama()
+                        + " (" + jadwal.getJam() + ") sudah penuh");
             }
+        }
 
-            Integer maks = em.createQuery("""
-                    select coalesce(max(a.angkaAntrean), 0) from Antrean a
-                    where a.poli = :pl and a.tanggal = :t""", Integer.class)
-                    .setParameter("pl", poli).setParameter("t", req.tanggal()).getSingleResult();
-            int angka = maks + 1;
+        Long terpakai = em.createQuery("""
+                select count(a) from Antrean a
+                where a.poli = :pl and a.tanggal = :t and a.status <> :batal""", Long.class)
+                .setParameter("pl", poli).setParameter("t", req.tanggal())
+                .setParameter("batal", Status.BATAL).getSingleResult();
+        if (terpakai >= poli.getKuotaHarian()) {
+            throw ApiException.conflict("Kuota " + poli.getNama() + " pada tanggal tersebut sudah penuh");
+        }
 
-            Antrean a = new Antrean();
-            a.setPasien(pasien);
-            a.setPoli(poli);
-            a.setJadwal(jadwal);
-            a.setTanggal(req.tanggal());
-            a.setJenisPasien(req.jenisPasien());
-            a.setAngkaAntrean(angka);
-            a.setNomorAntrean(String.format("%s-%03d", poli.getKode(), angka));
-            a.setKodeBooking(req.tanggal().format(KODE_TGL) + poli.getKode() + String.format("%03d", angka));
-            em.persist(a);
-            return a;
-        });
+        Integer maks = em.createQuery("""
+                select coalesce(max(a.angkaAntrean), 0) from Antrean a
+                where a.poli = :pl and a.tanggal = :t""", Integer.class)
+                .setParameter("pl", poli).setParameter("t", req.tanggal()).getSingleResult();
+        int angka = maks + 1;
+
+        Antrean a = new Antrean();
+        a.setPasien(pasien);
+        a.setPoli(poli);
+        a.setJadwal(jadwal);
+        a.setTanggal(req.tanggal());
+        a.setJenisPasien(req.jenisPasien());
+        a.setAngkaAntrean(angka);
+        a.setNomorAntrean(String.format("%s-%03d", poli.getKode(), angka));
+        a.setKodeBooking(req.tanggal().format(KODE_TGL) + poli.getKode() + String.format("%03d", angka));
+        em.persist(a);
+        return a;
     }
 
     /** Sesi dokter untuk pendaftaran ini; null hanya bila poli memang belum punya jadwal. */

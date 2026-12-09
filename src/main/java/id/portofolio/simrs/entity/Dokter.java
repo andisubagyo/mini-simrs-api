@@ -42,4 +42,12 @@ public class Dokter {
     public String getSpesialisasi() { return spesialisasi; }
     public String getNoSip() { return noSip; }
     public boolean isAktif() { return aktif; }
+
+    public void ubah(String nama, String spesialisasi, String noSip) {
+        this.nama = nama;
+        this.spesialisasi = spesialisasi;
+        this.noSip = noSip;
+    }
+
+    public void setAktif(boolean aktif) { this.aktif = aktif; }
 }

@@ -28,4 +28,9 @@ public class Poli {
     public String getKode() { return kode; }
     public String getNama() { return nama; }
     public int getKuotaHarian() { return kuotaHarian; }
+
+    public void ubah(String nama, int kuotaHarian) {
+        this.nama = nama;
+        this.kuotaHarian = kuotaHarian;
+    }
 }

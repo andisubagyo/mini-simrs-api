@@ -12,6 +12,8 @@ if ($Port -gt 0) { $Base = "http://localhost:$Port" }
 $api = "$Base/api"
 
 $ErrorActionPreference = 'Stop'
+# Setiap kegagalan sudah dicetak (metadata.message) oleh Panggil; keluar dengan kode bukan nol.
+trap { Write-Host "Demo berhenti: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
 
 function Panggil($judul, $method, $path, $token, $body) {
     Write-Host "`n=== $judul ===" -ForegroundColor Cyan
@@ -104,5 +106,23 @@ $tagihan = Panggil '9. Lunasi tagihan' PATCH "/antrean/$kode/kunjungan/tagihan" 
 $null = Panggil '10. Riwayat pasien' GET "/pasien/$noRm/kunjungan" $tokenDokter $null
 $null = Panggil '11. Data pasien dalam FHIR R4' GET "/fhir/Patient/$noRm" $tokenDokter $null
 $null = Panggil '12. Jejak audit (admin)' GET '/audit?ukuran=5' $tokenAdmin $null
+
+# --- Pendaftaran online: pasien mengajukan tanpa login, petugas mengonfirmasi ---
+$opsi = (Panggil '13. Pilihan sesi pendaftaran online (publik, tanpa token)' GET '/pendaftaran-online/opsi' $null $null).response
+$pilihan = @($opsi) | Where-Object { $null -ne $_.jadwalId } | Select-Object -First 1
+if (-not $pilihan) { throw 'Tidak ada sesi dokter pada pilihan pendaftaran online.' }
+Write-Host "Memilih: $($pilihan.namaPoli) - $($pilihan.namaDokter) ($($pilihan.tanggal) $($pilihan.jam))" -ForegroundColor DarkGray
+
+$acak2 = Get-Random -Minimum 1000 -Maximum 9999
+$online = Panggil '14. Ajukan pendaftaran online (publik, tanpa token)' POST '/pendaftaran-online' $null @{
+    nama = 'Sari Demo'; nik = "350901199001$acak2"; jenisKelamin = 'P'; tanggalLahir = '1990-01-01'
+    noHp = '081200001111'; kodePoli = $pilihan.kodePoli; jadwalId = $pilihan.jadwalId
+    tanggal = $pilihan.tanggal; keluhan = 'Kontrol rutin'; penjamin = 'ASURANSI'; nomorPolis = "POL-$acak2" }
+$kodeOnline = $online.response.kode
+
+$null = Panggil '15. Cek status permintaan (publik, data tersamar)' GET "/pendaftaran-online/$kodeOnline" $null $null
+$null = Panggil '16. Daftar permintaan menunggu (petugas)' GET '/pendaftaran-online?status=MENUNGGU_KONFIRMASI' $tokenPetugas $null
+$konfirmasi = Panggil '17. Konfirmasi menjadi antrean (petugas)' POST "/pendaftaran-online/$kodeOnline/konfirmasi" $tokenPetugas @{}
+Write-Host "Nomor antrean: $($konfirmasi.response.nomorAntrean) (booking $($konfirmasi.response.kodeBooking))" -ForegroundColor Green
 
 Write-Host "`nDemo selesai. Tagihan $($tagihan.response.status), total $($tagihan.response.total)." -ForegroundColor Green
