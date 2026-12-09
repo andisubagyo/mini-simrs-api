@@ -57,6 +57,19 @@ public final class Migrasi {
                 em.persist(new Poli("ANA", "Poli Anak", 30));
                 em.persist(new Poli("OBG", "Poli Kandungan", 25));
                 em.persist(new Poli("GIG", "Poli Gigi", 20));
+                em.persist(new Poli("KIA", "Klinik KIA", 30));
+                em.persist(new Poli("ORT", "Spesialis Ortopedi dan Traumatologi", 25));
+                em.persist(new Poli("LAK", "Klinik Laktasi", 20));
+                em.persist(new Poli("PAR", "Spesialis Paru", 25));
+                em.persist(new Poli("BED", "Spesialis Bedah", 25));
+                em.persist(new Poli("VAK", "Klinik Vaksin", 40));
+                em.persist(new Poli("BMI", "Spesialis Bedah Mulut", 20));
+                em.persist(new Poli("KGJ", "Spesialis Konservasi Gigi", 20));
+                em.persist(new Poli("JAN", "Spesialis Jantung dan Pembuluh Darah", 25));
+                em.persist(new Poli("MTA", "Spesialis Mata", 25));
+                em.persist(new Poli("PSI", "Psikolog Klinis", 20));
+                em.persist(new Poli("SAR", "Spesialis Saraf", 25));
+                em.persist(new Poli("THT", "Spesialis THT", 25));
             }
             return null;
         });

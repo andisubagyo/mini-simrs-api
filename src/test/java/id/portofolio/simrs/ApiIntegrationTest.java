@@ -82,7 +82,7 @@ class ApiIntegrationTest {
     void daftarPoli() throws Exception {
         Hasil h = kirim("GET", "/poli", null);
         assertEquals(200, h.status());
-        assertEquals(5, h.body().get("response").size());
+        assertEquals(18, h.body().get("response").size());
     }
 
     @Test @Order(4)
