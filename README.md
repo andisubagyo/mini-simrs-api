@@ -27,6 +27,10 @@ Dibangun dengan teknologi **Java EE / Jakarta EE**:
 - **Alur status antrean** yang terkontrol: `MENUNGGU → DIPANGGIL → DILAYANI → SELESAI` (atau `BATAL`), tidak bisa loncat.
 - **Ringkasan dashboard** per poli: total, sisa kuota, menunggu, dilayani, selesai, nomor terakhir dipanggil.
 - **Jadwal dokter**: dokter praktik per poli pada hari & jam tertentu, dengan kuota per sesi. Antrean wajib memilih sesi (`jadwalId`) untuk poli yang punya jadwal.
+- **18 poli & jadwal per dokter**: struktur poli/klinik mengikuti situs RSU Unmuh Jember (Klinik KIA, Ortopedi, Paru, Bedah, Vaksin, Jantung, Mata, Saraf, THT, dst.). Jadwal tiap dokter tersedia di `GET /dokter/{kode}/jadwal`. **Nama dokter dan datanya fiktif**; hanya struktur poli dan pola jam yang meniru situs.
+- **Master (ADMIN)**: tambah/ubah/nonaktifkan dokter, tambah/ubah/hapus jadwal, tambah/ubah/hapus poli. Data yang masih dipakai (antrean, jadwal, permintaan online) ditolak dengan `409`, bukan error server.
+- **Pendaftaran online**: pasien mengajukan kunjungan **tanpa login** (7 hari ke depan), petugas mengonfirmasi (menjadi antrean lewat aturan kuota yang sama) atau menolak dengan alasan. Satu permintaan tertunda per NIK + poli + tanggal; konfirmasi ganda mengembalikan antrean yang sama.
+- **Penjamin pembayaran**: TUNAI / BPJS / ASURANSI tercatat di kunjungan (dari permintaan online, atau diturunkan dari jenis pasien JKN → BPJS, UMUM → TUNAI) dan tampil di tagihan.
 - **Kunjungan (encounter)**: terbuka otomatis saat antrean `DILAYANI`, ditutup dengan keluhan, diagnosis ICD-10, dan catatan. Kunjungan selesai menutup antrean. Riwayat per pasien tersedia.
 - **Resep**: baris obat menempel pada kunjungan; hanya bisa ditambah selama kunjungan berlangsung.
 - **Tagihan**: baris biaya per kunjungan (konsultasi/obat/tindakan/administrasi), total otomatis, pelunasan sekali lalu terkunci.
@@ -62,7 +66,7 @@ java -jar target/mini-simrs-api.jar
 
 ### Demo
 
-- **Halaman web**: buka http://localhost:8080/ — masuk dengan akun demo, lalu daftarkan pasien, pilih sesi dokter, ambil nomor antrean, ubah status, dan isi catatan klinis. Klik **Detail** pada baris antrean untuk membuka **Kunjungan/Klinis**, **Resep**, **Tagihan**, dan **FHIR**; bagian **Riwayat Pasien** menampilkan kunjungan sebelumnya. Tombol yang tidak sesuai peran disembunyikan (server tetap menjadi penjaga akhir).
+- **Halaman web**: buka http://localhost:8080/ — masuk dengan akun demo, lalu daftarkan pasien, pilih sesi dokter, ambil nomor antrean, ubah status, dan isi catatan klinis. Klik **Detail** pada baris antrean untuk membuka **Kunjungan/Klinis**, **Resep**, **Tagihan**, dan **FHIR**; bagian **Riwayat Pasien** menampilkan kunjungan sebelumnya. Tombol **Daftar Online** di header membuka form pendaftaran publik (tanpa login, bisa dicek lewat kode); petugas pendaftaran melihat panel **Permintaan Daftar Online** untuk konfirmasi/tolak, dan panel **Jadwal Dokter** menampilkan sesi per dokter. Tombol yang tidak sesuai peran disembunyikan (server tetap menjadi penjaga akhir).
 - **Dokumentasi API**: buka http://localhost:8080/docs/ — Swagger UI memuat spesifikasi OpenAPI 3 dari `/api/openapi.json` (dibangkitkan dari kode). Tekan **Authorize** untuk memasang token JWT atau `X-Api-Key`, lalu coba endpoint langsung dari browser.
 - **Akun demo** (sengaja tertulis di sini karena hanya untuk demo):
 
@@ -74,7 +78,7 @@ java -jar target/mini-simrs-api.jar
 | `perawat` | `perawat123` | PERAWAT |
 | `manajemen` | `manajemen123` | MANAJEMEN |
 
-- **Skrip PowerShell** (server harus menyala): `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Skrip login sebagai petugas, memilih sesi dokter (memakai tanggal terdekat bila hari ini tidak ada jadwal), lalu menjalankan seluruh alur: daftar pasien → antrean → panggil → layani → resep → tutup kunjungan → biaya → lunas → riwayat → FHIR → audit. Port lain: `.\demo.ps1 -Port 9090`.
+- **Skrip PowerShell** (server harus menyala): `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Skrip login sebagai petugas, memilih sesi dokter (memakai tanggal terdekat bila hari ini tidak ada jadwal), lalu menjalankan seluruh alur: daftar pasien → antrean → panggil → layani → resep → tutup kunjungan → biaya → lunas → riwayat → FHIR → audit → pendaftaran online publik (tanpa token) → konfirmasi petugas. Port lain: `.\demo.ps1 -Port 9090`.
 
 ### Konfigurasi (environment variable)
 
@@ -116,6 +120,26 @@ Spesifikasi mentah: **`/api/openapi.json`** — dapat dibuka tanpa kredensial.
 | GET | `/poli` | Daftar poli & kuota |
 | GET | `/dokter` | Daftar dokter |
 | GET | `/jadwal?tanggal=` | Sesi dokter yang berlaku |
+| GET | `/dokter/{kode}` | Detail dokter |
+| GET | `/dokter/{kode}/jadwal` | Semua sesi satu dokter (Senin–Minggu) |
+| POST/PUT/DELETE | `/dokter`, `/dokter/{kode}` | Tulis dokter (ADMIN; DELETE = nonaktifkan) |
+| POST/PUT/DELETE | `/jadwal`, `/jadwal/{id}` | Tulis sesi praktik (ADMIN; body memakai `kodeDokter` dan `poliKode`) |
+| POST/PUT/DELETE | `/poli`, `/poli/{kode}` | Tulis poli (ADMIN) |
+
+### Pendaftaran online
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| POST | `/pendaftaran-online` | **publik** | Ajukan permintaan (tanggal 0–7 hari ke depan) |
+| GET | `/pendaftaran-online/opsi` | **publik** | Pilihan sesi tujuh hari ke depan (tanpa data internal dokter) |
+| GET | `/pendaftaran-online/{kode}` | **publik** | Cek status; NIK/BPJS/HP **disamarkan** |
+| GET | `/pendaftaran-online?status=&tanggal=` | ADMIN, PENDAFTARAN | Daftar permintaan |
+| POST | `/pendaftaran-online/{kode}/konfirmasi` | ADMIN, PENDAFTARAN | Jadikan antrean (`201`; sudah dikonfirmasi → `200` antrean yang sama) |
+| POST | `/pendaftaran-online/{kode}/tolak` | ADMIN, PENDAFTARAN | Tolak dengan `alasan` |
+
+> **Peringatan:** endpoint publik ini hanya untuk demo dan **belum memakai rate limiting/antispam**
+> (hanya batas satu permintaan tertunda per NIK + poli + tanggal). Jangan dipakai dengan data
+> pasien sungguhan sebelum ada perlindungan tambahan.
 
 ### Pasien & antrean
 
@@ -242,11 +266,11 @@ src/main/java/id/portofolio/simrs/
 ├── Main.java                 # menjalankan server
 ├── config/                   # JAX-RS, auth JWT & RBAC, audit, idempotensi, request-id, error handler
 ├── entity/                   # entitas JPA: Pasien, Poli, Antrean, Dokter, JadwalDokter,
-│                             #   Kunjungan, Resep, Tagihan, TagihanItem, AuditLog, IdempotencyRecord
+│                             #   Kunjungan, Resep, Tagihan, TagihanItem, PendaftaranOnline, AuditLog, IdempotencyRecord
 ├── dto/                      # request/response + validasi
 ├── service/                  # logika bisnis, transaksi database, migrasi Flyway
 └── resource/                 # endpoint REST (termasuk FHIR)
-src/main/resources/db/migration/            # skema: V1 awal … V5 tagihan
+src/main/resources/db/migration/            # skema: V1 awal … V6 pendaftaran online & penjamin
 src/main/resources/web/index.html           # halaman demo (HTML + JavaScript)
 src/main/resources/web/docs/index.html      # Swagger UI (aset dari webjar lokal)
 src/main/java/.../config/OpenApiConfig.java # spesifikasi OpenAPI dari anotasi resource
@@ -256,6 +280,7 @@ src/test/java/.../                          # pengujian end-to-end lewat HTTP
 
 ## Pengembangan berikutnya
 
+- Rate limiting dan antispam (mis. captcha/OTP) untuk pendaftaran online publik
 - Dockerfile + docker-compose (aplikasi + PostgreSQL) agar mudah dijalankan reviewer
 - Kirim otomatis data kunjungan/resep ke SATUSEHAT (saat ini baru pemetaan baca)
 - VClaim: SEP, rujukan, dan antrean online (bukan baru cek kepesertaan)
