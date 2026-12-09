@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import id.portofolio.simrs.dto.ApiResponse;
 import jakarta.annotation.Priority;
 import id.portofolio.simrs.service.ApiException;
+import jakarta.persistence.PersistenceException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.ws.rs.WebApplicationException;
@@ -12,6 +13,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
+import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -43,6 +45,38 @@ public final class ErrorMappers {
                     .sorted()
                     .collect(Collectors.joining("; "));
             return json(400, pesan);
+        }
+    }
+
+    /**
+     * Pelanggaran unique constraint dari database (mis. NIK / nomor BPJS ganda).
+     * Pengecekan duplikat di service bisa "kalah balapan" saat banyak request masuk
+     * bersamaan; database adalah penjaga terakhir. Tanpa mapper ini, exception dari
+     * Hibernate jatuh ke penanganan umum dan menghasilkan 500, padahal ini konflik (409).
+     */
+    @Provider
+    public static class IntegritasData implements ExceptionMapper<PersistenceException> {
+        private static final Logger LOG = Logger.getLogger(IntegritasData.class.getName());
+
+        @Override
+        public Response toResponse(PersistenceException e) {
+            if (pelanggaranIntegritas(e)) {
+                return json(409, "Data sudah terdaftar (NIK atau nomor BPJS duplikat)");
+            }
+            LOG.log(Level.SEVERE, "Error database tak terduga", e);
+            return json(500, "Terjadi kesalahan pada server");
+        }
+
+        /** True bila ada SQLException dengan SQLState kelas integritas (23xxx) di rantai cause. */
+        private static boolean pelanggaranIntegritas(Throwable e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof SQLException sql) {
+                    String state = sql.getSQLState();
+                    if (state != null && state.startsWith("23")) return true;
+                }
+                if (t.getCause() == t) break;
+            }
+            return false;
         }
     }
 
